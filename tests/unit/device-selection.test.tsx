@@ -36,14 +36,14 @@ const devices = ["roof-01", "roof-02"];
 const sources: Source[] = ["measured", "simulation"];
 
 test.each(devices)(
-  "selects %s for the header, HTTP and SSE",
+  "selects %s for HTTP and SSE without displaying it in the header",
   async (device_id) => {
     vi.stubEnv("NEXT_PUBLIC_DEVICE_ID", device_id);
     const { SiteHeader } = await import("../../app/site-header");
     const { dashboardEventsUrl, fetchDashboard, fetchHistoryDashboard } =
       await import("../../lib/dashboard");
     render(<SiteHeader page="dashboard" />);
-    expect(screen.getByText(`機器ID ${device_id}`)).toBeTruthy();
+    expect(screen.queryByText(`機器ID ${device_id}`)).toBeNull();
 
     for (const source of sources) {
       const selection = { device_id, source };
