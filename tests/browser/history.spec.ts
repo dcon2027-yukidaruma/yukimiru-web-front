@@ -90,7 +90,9 @@ test("history exposes data range, time, state, missing values and pagination on 
   await expect(page.getByText("表示できる履歴がありません。")).toBeVisible();
   await page.getByLabel("開始日").fill("2026-12-22");
   await page.getByLabel("終了日").fill("2026-12-21");
-  await expect(page.getByRole("alert")).toContainText("開始日");
+  await expect(
+    page.getByRole("alert").filter({ hasText: "開始日は終了日以前" }),
+  ).toBeVisible();
   await expect(page.getByText("該当する記録がありません。")).toBeVisible();
   await page.getByRole("button", { name: "期間を解除" }).click();
   await page.getByLabel("グラフの項目").selectOption("am2302:humidity_percent");
