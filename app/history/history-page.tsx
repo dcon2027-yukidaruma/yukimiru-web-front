@@ -5,7 +5,7 @@ import { Button } from "@openameba/spindle-ui/Button";
 import ChevronDown from "@openameba/spindle-ui/Icon/ChevronDown";
 import { Table } from "@openameba/spindle-ui/Table";
 import { MeasurementPage, MeasurementStatus } from "../measurement-page";
-import { Skeleton } from "../skeleton";
+import { LoadingStatus, Skeleton } from "../skeleton";
 import {
   formatSensorError,
   formatValue,
@@ -257,13 +257,14 @@ export function History({
         {!invalidPeriod && !data && !error && (
           <p role="status">選択した期間の履歴を読み込んでいます…</p>
         )}
-        {data?.history_pending && (
-          <p role="status">
-            {error
-              ? "残りの履歴を取得できませんでした。取得できた記録のみ表示しています。"
-              : "履歴を集計中です。取得できた記録から表示しています。"}
-          </p>
-        )}
+        {data?.history_pending &&
+          (error ? (
+            <p role="status">
+              残りの履歴を取得できませんでした。取得できた記録のみ表示しています。
+            </p>
+          ) : (
+            <LoadingStatus>履歴を読み込んでいます…</LoadingStatus>
+          ))}
         {complete && (
           <HistoryWindowControls records={points} selection={selection} />
         )}
