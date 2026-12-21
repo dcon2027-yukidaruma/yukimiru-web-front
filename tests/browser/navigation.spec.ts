@@ -1,6 +1,33 @@
 import { expect, test } from "./test";
 import { emptyDashboard, fixture } from "../fixtures";
 
+test("desktop navigation labels share a baseline on every page", async ({
+  page,
+}) => {
+  for (const path of ["/", "/history/", "/settings/"]) {
+    await page.goto(path);
+    const navigation = page.getByRole("navigation", { name: "サイト内の移動" });
+    await expect(navigation.locator('[aria-current="page"]')).toHaveAttribute(
+      "href",
+      path,
+    );
+
+    const baselines = await navigation.locator("a span").evaluateAll((labels) =>
+      labels.map((label) => {
+        const marker = document.createElement("span");
+        marker.style.cssText =
+          "display: inline-block; width: 0; height: 0; vertical-align: baseline";
+        label.append(marker);
+        const baseline = marker.getBoundingClientRect().top;
+        marker.remove();
+        return baseline;
+      }),
+    );
+    expect(baselines).toHaveLength(3);
+    expect(Math.max(...baselines) - Math.min(...baselines)).toBeLessThan(0.5);
+  }
+});
+
 test("static pages and their Flight payloads are independently accessible", async ({
   request,
 }) => {
