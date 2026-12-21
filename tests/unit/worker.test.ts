@@ -109,6 +109,64 @@ describe("API host proxy", () => {
   const frontOrigin = "https://yukimiru.iy0306.com";
   const env = { LEGACY_ASSETS: { get: vi.fn() } };
 
+  test.each([200, 404, 503])(
+    "forwards MariaDB history status %s without reading stale R2 history",
+    async (status) => {
+      const body = JSON.stringify({ samples: [], next: null, latest: null });
+      const upstream = vi.fn(async (request: Request) => {
+        expect(request.url).toBe(
+          `${tunnelOrigin}/api/v1/history?source=measured&sync=1&revision=x`,
+        );
+        return new Response(body, {
+          status,
+          headers: {
+            "X-Yukimiru-History-Backend": "mariadb",
+            "Access-Control-Allow-Origin": frontOrigin,
+          },
+        });
+      });
+      vi.stubGlobal("fetch", upstream);
+      const list = vi.fn();
+      const response = await worker.fetch(
+        new Request(
+          `${apiOrigin}/api/v1/history?source=measured&sync=1&revision=x`,
+        ),
+        { HISTORY_BACKEND: "mariadb", READINGS: { list } },
+      );
+      expect(response.status).toBe(status);
+      expect(await response.text()).toBe(body);
+      expect(response.headers.get("X-Yukimiru-History-Backend")).toBe(
+        "mariadb",
+      );
+      expect(list).not.toHaveBeenCalled();
+    },
+  );
+
+  test("continues using R2 only when the origin explicitly reports that storage backend", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(null, {
+            status: 404,
+            headers: { "X-Yukimiru-History-Backend": "r2" },
+          }),
+      ),
+    );
+    const list = vi.fn(async () => ({ objects: [], truncated: false }));
+    const response = await worker.fetch(
+      new Request(`${apiOrigin}/api/v1/history`),
+      { HISTORY_BACKEND: "mariadb", READINGS: { list } },
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      samples: [],
+      next: null,
+      latest: null,
+    });
+    expect(list).toHaveBeenCalledOnce();
+  });
+
   test("forwards ingestion method, escaped path, query, body and authentication to the fixed tunnel", async () => {
     const fetchMock = vi
       .fn<(request: Request, init: RequestInit) => Promise<Response>>()

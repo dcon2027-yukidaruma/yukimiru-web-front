@@ -2,11 +2,11 @@
 
 フロントエンドはNext.jsの静的エクスポートをWorkers Static Assetsとして配備します。通常の静的ファイルはWorkerの呼び出しやR2操作を消費せずに配信されます。APIと履歴はWorkerが処理します。
 
-計測データは別の非公開R2バケット`yukimiru-readings`にAPIサーバーが保存します。履歴ページの取得先はWorkerの`GET /api/v1/history`です。Workerの`READINGS`バインディングでR2のオブジェクトを直接読み出し、Realtime SFUとWebRTC DataChannelで受信した新しい計測結果を合成します。Realtime SFUのApp Secretと計測用R2トークンの設定は[APIの本番運用手順](https://github.com/dcon2027-yukidaruma/yukimiru-web-sv/blob/main/docs/production.md)を参照してください。
+履歴ページは`GET /api/v1/history`から履歴を取得し、Realtime SFUとWebRTC DataChannelで受信した新しい計測を合成します。本番Workerの`HISTORY_BACKEND=mariadb`ではAPIサーバーに履歴リクエストを転送します。APIが現在の保存先をR2と明示した応答を返す移行期間中は`READINGS`バインディングから取得します。MariaDBのエラー時はエラーをそのまま表示します。バックエンドの切り替えは[APIの本番運用手順](https://github.com/dcon2027-yukidaruma/yukimiru-web-sv/blob/main/docs/production.md)を参照してください。
 
 履歴APIは`device_id`、`source`、任意の`start`・`end`（日本時間の日付）を受け付けます。1回の取得は最大100件（`limit`で1〜100件を指定可能）、容量は4MiBを目安に制限し、続きがある場合は`next`を返します。次のページは`next`の値を`cursor`に指定して取得します。R2オブジェクトはETag付きのキーでエッジキャッシュを利用します。
 
-初回取得後は差分同期を使用します。初回の履歴とともに各オブジェクトのキー末尾・ETag（`entries`）を保持し、`sync=1`と表示範囲のリビジョンを送信します。WorkerはR2の一覧から変更を判定します。変更のない範囲は`unchanged`を返し、変更がある場合は最新の一覧を返します。ブラウザーは未取得またはETagの変わったキーだけを`keys`（カンマ区切り、最大100件）で取得し、遅れて到着した計測や表示範囲から外れた記録も反映します。
+初回取得後は差分同期を使用します。初回の履歴とともに各計測のキー末尾・ETag（`entries`）を保持し、`sync=1`と表示範囲のリビジョンを送信します。保存先の履歴一覧から変更を判定し、変更のない範囲は`unchanged`を返します。ブラウザーは未取得またはETagの変わったキーだけを`keys`（カンマ区切り、最大100件）で取得し、遅れて到着した計測や表示範囲から外れた記録も反映します。
 
 履歴画面は新しい順に最大1,000件ずつ取得し、その範囲でグラフ・集計・状態絞り込み・25件単位のページ送りを処理します。「さらに古い記録を表示」を選ぶと、表示範囲で最も古い`observed_at`を`before`（RFC 3339）に指定します。Workerはマイクロ秒精度のR2キーを使い、その計測より前の記録を同じ期間内で取得します。
 

@@ -4,6 +4,9 @@
   "main": "worker/index.js",
   "compatibility_date": "2026-12-21",
   "workers_dev": false,
+  "vars": {
+    "HISTORY_BACKEND": "mariadb",
+  },
   "observability": {
     "redact_query_string": true,
     "logs": { "enabled": true, "invocation_logs": false },

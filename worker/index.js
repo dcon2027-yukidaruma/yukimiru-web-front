@@ -44,8 +44,20 @@ async function forwardApi(request, url) {
 const worker = {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (url.pathname === "/api/v1/history")
+    if (url.pathname === "/api/v1/history") {
+      if (env.HISTORY_BACKEND === "mariadb") {
+        const response = await forwardApi(request, url);
+        // During the coordinated migration, the Go API explicitly identifies
+        // the active R2 backend. Never serve stale R2 history on a SQL error.
+        if (
+          response.status !== 404 ||
+          response.headers.get("X-Yukimiru-History-Backend") !== "r2"
+        )
+          return response;
+        await response.body?.cancel();
+      }
       return serveHistory(request, url, env.READINGS);
+    }
     if (url.hostname === apiHost) return forwardApi(request, url);
     if (request.method !== "GET" && request.method !== "HEAD")
       return new Response("Method not allowed", {
