@@ -8,5 +8,8 @@
     { "pattern": "yukimiru.iy0306.com", "custom_domain": true },
     { "pattern": "api.yukimiru.iy0306.com", "custom_domain": true },
   ],
-  "r2_buckets": [{ "binding": "ASSETS", "bucket_name": "yukimiru-web-front" }],
+  "r2_buckets": [
+    { "binding": "ASSETS", "bucket_name": "yukimiru-web-front" },
+    { "binding": "READINGS", "bucket_name": "yukimiru-readings" },
+  ],
 }

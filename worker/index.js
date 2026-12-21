@@ -1,3 +1,5 @@
+import { serveHistory } from "./history.js";
+
 const apiHost = "api.yukimiru.iy0306.com";
 const tunnelOrigin = "https://api-yukimiru.iy0306.com";
 
@@ -42,6 +44,8 @@ async function forwardApi(request, url) {
 const worker = {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === "/api/v1/history")
+      return serveHistory(request, url, env.READINGS);
     if (url.hostname === apiHost) return forwardApi(request, url);
     if (request.method !== "GET" && request.method !== "HEAD")
       return new Response("Method not allowed", {

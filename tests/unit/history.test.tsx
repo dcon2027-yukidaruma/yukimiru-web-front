@@ -157,8 +157,10 @@ test("dedicated history page loads through shared measurement source", async () 
   vi.stubGlobal("EventSource", undefined);
   vi.stubGlobal(
     "fetch",
-    vi.fn(
-      async () => new Response(JSON.stringify({ ...fixture, stale: true })),
+    vi.fn(async (url: URL) =>
+      url.pathname === "/api/v1/history"
+        ? new Response(null, { status: 404 })
+        : new Response(JSON.stringify({ ...fixture, stale: true })),
     ),
   );
   render(
