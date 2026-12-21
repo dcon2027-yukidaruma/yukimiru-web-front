@@ -83,16 +83,104 @@ test("saves separate source settings and deletes only the selected source", () =
   expect(settingsFor("デモ・再生").distance.value).toBe("75.5");
 });
 
-test("rejects invalid calibration and reports browser storage failures", () => {
+test.each([
+  ["2", /2cmを超える値を入力/],
+  ["400.01", /400cm以下の値を入力/],
+] as const)(
+  "rejects %s cm and describes the correction on the distance field",
+  (value, correction) => {
+    render(<SettingsPage />);
+    const { region, distance, confirmation, save } = settingsFor("実測");
+    const range = /2cmを超え、400cm以下/;
+    expect(region.getByRole("spinbutton", { description: range })).toBe(
+      distance,
+    );
+    fireEvent.change(distance, { target: { value } });
+    fireEvent.click(confirmation);
+    expect(distance.form!.checkValidity()).toBe(false);
+    fireEvent.click(save);
+    expect(localStorage.length).toBe(0);
+    expect(document.activeElement).toBe(distance);
+    expect(distance.getAttribute("aria-invalid")).toBe("true");
+    expect(region.getByRole("spinbutton", { description: correction })).toBe(
+      distance,
+    );
+    expect(region.getByRole("alert").textContent).toMatch(correction);
+    expect(confirmation.getAttribute("aria-invalid")).not.toBe("true");
+    expect(
+      settingsFor("デモ・再生").region.getByRole("spinbutton", {
+        description: range,
+      }),
+    ).toBeTruthy();
+
+    fireEvent.change(distance, { target: { value: "2.1" } });
+    expect(distance.form!.checkValidity()).toBe(true);
+    expect(distance.getAttribute("aria-invalid")).not.toBe("true");
+    expect(region.queryByRole("alert")).toBeNull();
+    expect(region.getByRole("spinbutton", { description: range })).toBe(
+      distance,
+    );
+  },
+);
+
+test.each(["2.01", "2.1", "400"])(
+  "saves %s cm only after confirmation",
+  (value) => {
+    const { unmount } = render(<SettingsPage />);
+    const { region, distance, confirmation, save } = settingsFor("デモ・再生");
+    fireEvent.change(distance, { target: { value } });
+    fireEvent.click(save);
+    expect(localStorage.length).toBe(0);
+    expect(document.activeElement).toBe(confirmation);
+    expect(distance.getAttribute("aria-invalid")).not.toBe("true");
+    expect(confirmation.getAttribute("aria-invalid")).toBe("true");
+    expect(
+      region.getByRole("checkbox", {
+        description: /鉛直下向き.*チェックを入れてください/,
+      }),
+    ).toBe(confirmation);
+    fireEvent.click(confirmation);
+    expect(region.queryByRole("alert")).toBeNull();
+    expect(confirmation.getAttribute("aria-invalid")).not.toBe("true");
+    expect(distance.form!.checkValidity()).toBe(true);
+    fireEvent.click(save);
+    unmount();
+    render(<SettingsPage />);
+    expect(settingsFor("デモ・再生").distance.value).toBe(value);
+  },
+);
+
+test("clears validation feedback when deleting a saved calibration during editing", () => {
+  render(<SettingsPage />);
+  const measured = settingsFor("実測");
+  fireEvent.change(measured.distance, { target: { value: "42" } });
+  fireEvent.click(measured.confirmation);
+  fireEvent.click(measured.save);
+  const editing = settingsFor("実測");
+  fireEvent.change(editing.distance, { target: { value: "2" } });
+  fireEvent.click(editing.save);
+  expect(editing.region.getAllByRole("alert")).toHaveLength(2);
+  expect(editing.region.queryByText(/設定を保存しました/)).toBeNull();
+  fireEvent.click(editing.region.getByRole("button", { name: "設定を削除" }));
+  expect(editing.region.queryByRole("alert")).toBeNull();
+  expect(settingsFor("実測").distance.validity.customError).toBe(false);
+});
+
+test("reports both missing fields and browser storage failures", () => {
   render(<SettingsPage />);
   const measured = settingsFor("実測");
   const form = measured.save.closest("form")!;
   fireEvent.submit(form);
-  expect(measured.region.getByRole("status").textContent).toBe(
-    "基準距離と設置方向を確認してください。",
-  );
+  expect(measured.region.getAllByRole("alert")).toHaveLength(2);
+  expect(
+    measured.region.getByRole("spinbutton", {
+      description: /基準距離を数値で入力/,
+    }),
+  ).toBe(measured.distance);
   fireEvent.change(measured.distance, { target: { value: "42" } });
+  expect(measured.region.getByRole("alert").textContent).toContain("チェック");
   fireEvent.click(measured.confirmation);
+  expect(measured.region.queryByRole("alert")).toBeNull();
   const set = vi
     .spyOn(Storage.prototype, "setItem")
     .mockImplementationOnce(() => {

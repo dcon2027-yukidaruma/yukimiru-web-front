@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { deviceId } from "../lib/dashboard";
 
 type Page = "dashboard" | "history" | "settings";
 
@@ -80,6 +81,7 @@ export function SiteHeader({ page }: { page: Page }) {
             </Link>
           ))}
         </nav>
+        <span className="site-device">機器ID {deviceId}</span>
       </div>
     </header>
   );

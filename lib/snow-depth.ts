@@ -1,4 +1,5 @@
 import {
+  isDeviceId,
   readValue,
   sensorState,
   type Dashboard,
@@ -25,7 +26,7 @@ export type SnowDepthResult = {
   distanceCm: number | null;
 };
 
-const staleAfterMs = 10 * 60 * 1000;
+export const referenceDistanceRangeCm = { minExclusive: 2, max: 400 } as const;
 
 export function parseSnowDepthCalibration(
   value: unknown,
@@ -36,13 +37,12 @@ export function parseSnowDepthCalibration(
   const { deviceId, source, referenceDistanceCm, direction, calibratedAt } =
     settings;
   if (
-    typeof deviceId !== "string" ||
-    !/^[a-zA-Z0-9._-]{1,64}$/.test(deviceId) ||
+    !isDeviceId(deviceId) ||
     (source !== "measured" && source !== "simulation") ||
     typeof referenceDistanceCm !== "number" ||
     !Number.isFinite(referenceDistanceCm) ||
-    referenceDistanceCm <= 2 ||
-    referenceDistanceCm > 400 ||
+    referenceDistanceCm <= referenceDistanceRangeCm.minExclusive ||
+    referenceDistanceCm > referenceDistanceRangeCm.max ||
     direction !== "vertical_down" ||
     typeof calibratedAt !== "string" ||
     !Number.isFinite(Date.parse(calibratedAt)) ||
@@ -56,7 +56,6 @@ export function calculateSnowDepth(
   data: Dashboard | null,
   calibration: SnowDepthCalibration | null,
   disconnected: boolean,
-  now = new Date(),
 ): SnowDepthResult {
   const result = (
     status: SnowDepthResult["status"],
@@ -76,15 +75,15 @@ export function calculateSnowDepth(
     return result("unavailable");
 
   const observedAt = Date.parse(latest.observed_at);
-  const currentTime = now.getTime();
+  const serverTime =
+    data.server_time === undefined ? null : Date.parse(data.server_time);
   if (
     !Number.isFinite(observedAt) ||
-    !Number.isFinite(currentTime) ||
-    observedAt > currentTime
+    (serverTime !== null &&
+      (!Number.isFinite(serverTime) || observedAt > serverTime))
   )
     return result("unavailable");
-  if (disconnected || data.stale || currentTime - observedAt > staleAfterMs)
-    return result("stale");
+  if (disconnected || data.stale) return result("stale");
 
   const quality = sensorState(data, "hc_sr04");
   const distance =
@@ -93,7 +92,8 @@ export function calculateSnowDepth(
       : null;
   if (!configured) return result("unconfigured", distance);
   const calibratedAt = Date.parse(settings.calibratedAt);
-  if (calibratedAt > currentTime) return result("unconfigured", distance);
+  if (serverTime !== null && calibratedAt > serverTime)
+    return result("unconfigured", distance);
   if (observedAt < calibratedAt) return result("awaiting_reading", distance);
   if (distance === null) return result("unavailable");
 
