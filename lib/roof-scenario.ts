@@ -3,12 +3,11 @@ import type { SnowDepthResult } from "./snow-depth";
 
 export function roofDepth(snow: SnowDepthResult): {
   label: string;
-  message: string;
+  message?: string;
 } {
   if (snow.status === "available" && snow.depthCm !== null)
     return {
       label: `${formatValue(snow.depthCm, 2)} cm`,
-      message: "超音波による1点の推定値です。",
     };
   switch (snow.status) {
     case "unconfigured":
