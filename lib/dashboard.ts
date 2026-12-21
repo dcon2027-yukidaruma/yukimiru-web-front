@@ -1,6 +1,5 @@
 import { isMeasurementStale, recordServerTime } from "./freshness";
-import { observationKey } from "./history-key.js";
-import { isHistoryManifest, type HistoryManifest } from "./history-manifest";
+import { historySyncRevision } from "../worker/history-revision.js";
 
 export type Source = "measured" | "simulation";
 export type SensorState =
@@ -16,6 +15,7 @@ export type Sample = {
   source: Source;
   readings: Record<string, Reading>;
 };
+type HistoryEntry = [key: string, etag: string | null];
 export type Candidate = {
   date: string;
   status: string;
@@ -35,7 +35,8 @@ export type Dashboard = {
   history_limited?: boolean;
   history_pending?: boolean;
   history_revision?: string;
-  history_manifest?: HistoryManifest;
+  history_entries?: HistoryEntry[];
+  history_latest_entry?: HistoryEntry | null;
 };
 
 type Metric = {
@@ -430,7 +431,6 @@ async function fetchDashboardJson(
   parent: AbortSignal,
   label: "データ" | "履歴",
   allowLegacy = false,
-  init?: RequestInit,
 ): Promise<{ data: unknown; headers: Headers } | typeof legacyHistory> {
   parent.throwIfAborted();
   const timeout = new AbortController();
@@ -450,18 +450,14 @@ async function fetchDashboardJson(
     let response: Response;
     try {
       response = await Promise.race([
-        fetch(url, { ...init, signal, cache: "no-store" }),
+        fetch(url, { signal, cache: "no-store" }),
         aborted,
       ]);
     } catch (error) {
       if (allowLegacy && !signal.aborted) return legacyHistory;
       throw error;
     }
-    if (
-      (allowLegacy && response.status === 404) ||
-      (init?.method === "POST" && [404, 405].includes(response.status))
-    )
-      return legacyHistory;
+    if (allowLegacy && response.status === 404) return legacyHistory;
     if (!response.ok)
       throw new Error(`${label}を取得できません（${response.status}）。`);
     return {
@@ -492,6 +488,130 @@ type HistoryOptions = {
   before?: string;
 };
 
+function isHistoryEntry(value: unknown): value is HistoryEntry {
+  return (
+    Array.isArray(value) &&
+    value.length === 2 &&
+    typeof value[0] === "string" &&
+    /^\d{20}\.json$/.test(value[0]) &&
+    (value[1] === null || typeof value[1] === "string")
+  );
+}
+
+function isHistoryEntries(value: unknown): value is HistoryEntry[] {
+  return (
+    Array.isArray(value) && value.length <= 1000 && value.every(isHistoryEntry)
+  );
+}
+
+function entryId(entry: HistoryEntry): string {
+  return JSON.stringify(entry);
+}
+
+async function fetchHistoryChanges(
+  url: URL,
+  signal: AbortSignal,
+  source: Source,
+  previous: Dashboard,
+  previousEntries: HistoryEntry[],
+): Promise<Dashboard | undefined> {
+  const syncUrl = new URL(url);
+  syncUrl.searchParams.set("sync", "1");
+  syncUrl.searchParams.set(
+    "revision",
+    await historySyncRevision(
+      previousEntries.toReversed(),
+      Boolean(previous.history_limited),
+    ),
+  );
+  const response = await fetchDashboardJson(syncUrl, signal, "履歴");
+  if (response === legacyHistory) return undefined;
+  const page = response.data;
+  // A previous Worker version may still serve the ordinary GET API.
+  if (!isRecord(page) || page.sync !== true) return undefined;
+  if (
+    typeof page.history_limited !== "boolean" ||
+    (page.latest_entry !== null && !isHistoryEntry(page.latest_entry)) ||
+    (page.unchanged !== true && !isHistoryEntries(page.entries))
+  )
+    throw new Error("履歴データの形式が正しくありません。");
+
+  const entries =
+    page.unchanged === true
+      ? previousEntries
+      : (page.entries as HistoryEntry[]).toReversed();
+  if (
+    entries.some(
+      (entry, index) => index > 0 && entries[index - 1][0] <= entry[0],
+    )
+  )
+    throw new Error("履歴データの形式が正しくありません。");
+
+  const readings = new Map(
+    previousEntries.map((entry, index) => [
+      entryId(entry),
+      previous.history[index],
+    ]),
+  );
+  if (previous.history_latest_entry && previous.latest)
+    readings.set(entryId(previous.history_latest_entry), previous.latest);
+  const needed = new Map(
+    [...entries, ...(page.latest_entry ? [page.latest_entry] : [])]
+      .filter((entry) => !readings.has(entryId(entry)))
+      .map((entry) => [entryId(entry), entry]),
+  );
+  const missing = [...needed.values()];
+  while (missing.length) {
+    const batch = missing.slice(0, 100);
+    const itemsUrl = dashboardUrl("/api/v1/history", source);
+    itemsUrl.searchParams.set("keys", batch.map(([key]) => key).join(","));
+    const result = await fetchDashboardJson(itemsUrl, signal, "履歴");
+    if (result === legacyHistory) return undefined;
+    const items = result.data;
+    if (
+      !isRecord(items) ||
+      !isHistoryEntries(items.entries) ||
+      !Array.isArray(items.samples) ||
+      items.entries.length === 0 ||
+      items.entries.length > batch.length ||
+      items.samples.length !== items.entries.length ||
+      !items.samples.every((sample) => isSample(sample, deviceId, source)) ||
+      items.entries.some(
+        (entry, index) => entryId(entry) !== entryId(batch[index]),
+      )
+    )
+      throw new Error("履歴データの形式が正しくありません。");
+    const samples = items.samples as Sample[];
+    items.entries.forEach((entry, index) =>
+      readings.set(entryId(entry), samples[index]),
+    );
+    missing.splice(0, items.entries.length);
+  }
+
+  const latest = page.latest_entry
+    ? readings.get(entryId(page.latest_entry))!
+    : null;
+  const serverTime =
+    response.headers.get("X-Server-Time") ??
+    response.headers.get("Date") ??
+    undefined;
+  recordServerTime(serverTime);
+  return {
+    ...previous,
+    latest,
+    server_time: serverTime,
+    stale: isMeasurementStale(latest, serverTime),
+    history:
+      page.unchanged === true
+        ? previous.history
+        : entries.map((entry) => readings.get(entryId(entry))!),
+    history_limited: page.history_limited,
+    history_revision: undefined,
+    history_entries: entries,
+    history_latest_entry: page.latest_entry,
+  };
+}
+
 export async function fetchHistoryDashboard(
   source: Source,
   signal: AbortSignal,
@@ -503,21 +623,39 @@ export async function fetchHistoryDashboard(
   const invalidPeriod = start && end && start > end;
   const { previous, onFirstPage } = options;
   if (!invalidPeriod) {
-    if (!options.before) {
+    if (!options.before)
       url.searchParams.set("revision", previous?.history_revision ?? "");
-      url.searchParams.set("manifest", "1");
-    }
     if (start) url.searchParams.set("start", start);
     if (end) url.searchParams.set("end", end);
     if (options.before) url.searchParams.set("before", options.before);
   }
+  if (
+    !invalidPeriod &&
+    !options.before &&
+    globalThis.crypto?.subtle &&
+    previous?.device_id === deviceId &&
+    previous.source === source &&
+    !previous.history_pending &&
+    previous?.history_entries &&
+    previous.history_entries.length === previous.history.length
+  ) {
+    const delta = await fetchHistoryChanges(
+      url,
+      signal,
+      source,
+      previous,
+      previous.history_entries,
+    );
+    if (delta) return delta;
+  }
   const history: Sample[] = [];
+  let historyEntries: HistoryEntry[] | undefined = [];
+  let latestEntry: HistoryEntry | null | undefined;
   const cursors = new Set<string>();
   let latest: Sample | null = null;
   let serverTime: string | undefined;
   let next: string | null = null;
   let revision: string | undefined;
-  let manifest: HistoryManifest | undefined;
 
   function latestStatus() {
     return {
@@ -539,49 +677,28 @@ export async function fetchHistoryDashboard(
         !pending && !invalidPeriod && (next !== null || history.length > 1000),
       history_pending: pending,
       history_revision: pending ? undefined : revision,
-      history_manifest: pending ? undefined : manifest,
+      history_entries: pending
+        ? undefined
+        : historyEntries?.slice(0, 1000).toReversed(),
+      history_latest_entry: pending ? undefined : latestEntry,
     };
   }
 
   const allowLegacy =
     !options.before && process.env.NEXT_PUBLIC_ENVIRONMENT !== "production";
-  // Only claim records actually present in the completed previous snapshot.
-  const previousSamples = new Map(
-    previous?.history.map((sample) => [
-      observationKey("", sample.observed_at),
-      sample,
-    ]),
-  );
-  const known = previous?.history_manifest?.filter(([key]) =>
-    previousSamples.has(key),
-  );
-  let useDelta = !!known && !options.before && !invalidPeriod;
   do {
     if (next) {
       url.searchParams.delete("revision");
-      url.searchParams.delete("manifest");
       url.searchParams.set("cursor", next);
     }
     const remaining = 1000 - history.length;
     if (remaining < 100) url.searchParams.set("limit", String(remaining));
-    let response = await fetchDashboardJson(
+    const response = await fetchDashboardJson(
       url,
       signal,
       "履歴",
       !next && allowLegacy,
-      useDelta
-        ? {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(known),
-          }
-        : undefined,
     );
-    if (useDelta && response === legacyHistory) {
-      // A rollback can temporarily restore the GET-only implementation.
-      response = await fetchDashboardJson(url, signal, "履歴", allowLegacy);
-    }
-    useDelta = false;
     if (response === legacyHistory) return fetchDashboard(source, signal, true);
     const page = response.data;
     if (
@@ -592,58 +709,20 @@ export async function fetchHistoryDashboard(
     const first = !next;
     if (first) {
       latest = page.latest;
+      if (page.latest_entry === null || isHistoryEntry(page.latest_entry))
+        latestEntry = page.latest_entry;
       serverTime =
         response.headers.get("X-Server-Time") ??
         response.headers.get("Date") ??
         undefined;
       recordServerTime(serverTime);
       if (typeof page.revision === "string") revision = page.revision;
-      if (isHistoryManifest(page.manifest)) manifest = page.manifest;
     }
     if (page.unchanged === true) {
       if (!first || invalidPeriod || !previous?.history_revision)
         throw new Error("履歴データの形式が正しくありません。");
       if (!start && !end && !options.before) latest = previous.latest;
       return { ...previous, ...latestStatus() };
-    }
-    if (page.delta === true) {
-      if (
-        !first ||
-        !previous ||
-        !known ||
-        !manifest ||
-        !revision ||
-        typeof page.history_limited !== "boolean" ||
-        !Array.isArray(page.samples) ||
-        !page.samples.every((sample) => isSample(sample, deviceId, source))
-      )
-        throw new Error("履歴データの形式が正しくありません。");
-      const samples = new Map(previousSamples);
-      for (const sample of page.samples as Sample[])
-        samples.set(observationKey("", sample.observed_at), sample);
-      const retained = new Map(known);
-      const changed = new Set(
-        (page.samples as Sample[]).map((sample) =>
-          observationKey("", sample.observed_at),
-        ),
-      );
-      for (const [key, etag] of manifest) {
-        const sample = samples.get(key);
-        if (!sample || (!changed.has(key) && retained.get(key) !== etag))
-          throw new Error("履歴データの形式が正しくありません。");
-        history.push(sample);
-      }
-      if (!start && !end) latest = history[0] ?? null;
-      const result = snapshot();
-      result.history_limited = page.history_limited;
-      if (
-        result.history.length === previous.history.length &&
-        result.history.every(
-          (sample, index) => sample === previous.history[index],
-        )
-      )
-        result.history = previous.history;
-      return result;
     }
     if (
       !Array.isArray(page.samples) ||
@@ -658,6 +737,13 @@ export async function fetchHistoryDashboard(
       throw new Error("履歴データの形式が正しくありません。");
     }
     history.push(...(page.samples as Sample[]));
+    if (
+      historyEntries &&
+      isHistoryEntries(page.entries) &&
+      page.entries.length === page.samples.length
+    )
+      historyEntries.push(...page.entries);
+    else historyEntries = undefined;
     next = page.next as string | null;
     if (next && (cursors.has(next) || page.samples.length === 0))
       throw new Error("履歴のページ取得に失敗しました。");

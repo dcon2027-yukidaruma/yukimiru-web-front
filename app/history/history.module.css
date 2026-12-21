@@ -103,6 +103,9 @@
   font-size: 13px;
   margin-inline-start: 5px;
 }
+.skeletonTimeAxis {
+  margin-top: 4px;
+}
 .table {
   width: 100%;
   overflow-x: auto;

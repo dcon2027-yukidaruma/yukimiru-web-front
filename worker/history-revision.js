@@ -2,7 +2,7 @@
 // observation uploaded late into a page the client has already displayed.
 export const windowSize = 1000;
 
-export async function historyRevision(list, prefix, range, objects, truncated) {
+export async function historyWindow(list, prefix, range, objects, truncated) {
   const window = [...objects];
   const { olderBoundary } = range;
   // R2 may truncate a list before its requested limit. At exactly 1,000
@@ -25,15 +25,25 @@ export async function historyRevision(list, prefix, range, objects, truncated) {
     window.push(...eligible);
     truncated = page.truncated && eligible.length === page.objects.length;
   }
-  const keys = window.map(({ key, etag }) => [key, etag]);
-  const metadata = JSON.stringify([prefix, range, keys, truncated]);
+  return { objects: window, truncated };
+}
+
+export async function historyRevision(prefix, range, { objects, truncated }) {
+  const keys = objects.map(({ key, etag }) => [key, etag]);
+  return digestMetadata([prefix, range, keys, truncated]);
+}
+
+// Compare the actual entries downloaded by the browser, including late
+// arrivals, replacements and changes to the window boundary.
+export function historySyncRevision(entries, truncated) {
+  return digestMetadata([entries, truncated]);
+}
+
+async function digestMetadata(value) {
+  const metadata = JSON.stringify(value);
   const digest = await crypto.subtle.digest(
     "SHA-256",
     new TextEncoder().encode(metadata),
   );
-  return {
-    revision: btoa(String.fromCharCode(...new Uint8Array(digest))),
-    objects: window,
-    truncated,
-  };
+  return btoa(String.fromCharCode(...new Uint8Array(digest)));
 }

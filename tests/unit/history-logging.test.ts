@@ -139,7 +139,7 @@ test.each([
   ["GET", "?start=2026-02-31", 400, "invalid_input"],
   ["GET", "?cursor=private-key", 400, "invalid_input"],
   ["GET", `?cursor=${key}&start=2026-12-22`, 400, "invalid_input"],
-  ["PUT", "", 405, "method_not_allowed"],
+  ["POST", "", 405, "method_not_allowed"],
 ] as const)(
   "separates rejected %s requests from service failures (#%#)",
   async (method, query, status, reason) => {
