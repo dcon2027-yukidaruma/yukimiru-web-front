@@ -50,7 +50,7 @@ export function MeasurementPage({
         本文へ移動
       </a>
       <SiteHeader page={page} />
-      <main id="main">
+      <main id="main" tabIndex={-1}>
         <div
           className="source-tabs"
           role="group"

@@ -13,6 +13,12 @@ test.beforeAll(async ({}, testInfo) => {
 
 test.afterAll(() => worker.close());
 
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() =>
+    localStorage.setItem("yukimiru-first-visit-tour-v1", "1"),
+  );
+});
+
 test("production history reads Go's R2 objects through the Worker across JST midnight", async ({
   page,
 }) => {
