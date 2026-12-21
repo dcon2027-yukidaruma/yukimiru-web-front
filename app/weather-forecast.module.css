@@ -10,8 +10,8 @@
 }
 
 .rangeControl {
-  max-width: 280px;
-  margin-bottom: 16px;
+  max-width: 200px;
+  margin-bottom: 12px;
 }
 
 .summary {
@@ -220,10 +220,6 @@
 }
 
 @media (max-width: 700px) {
-  .rangeControl {
-    max-width: none;
-  }
-
   .summary {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     row-gap: 12px;

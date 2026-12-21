@@ -179,6 +179,7 @@ describe("weather shelf", () => {
     expect(bars[0].getAttribute("aria-label")).toContain("09:00〜12:00 3.6 cm");
     expect(screen.getByText("12/21 09:00〜12:00")).toBeTruthy();
     expect(screen.getByText("12/21 12:00〜15:00")).toBeTruthy();
+    expect(screen.queryByText("12/21 09:00〜12/22 09:00")).toBeNull();
     expect(
       screen
         .getByRole("radio", { name: "24時間" })
@@ -220,7 +221,8 @@ describe("weather shelf", () => {
     expect(container.querySelector(".skeleton")).toBeNull();
     expect(screen.getByText("新潟県長岡市周辺")).toBeTruthy();
     expect(screen.getByText(/9:00 取得/)).toBeTruthy();
-    expect(screen.getByText(/安全性を保証/)).toBeTruthy();
+    expect(screen.queryByText(/安全性を保証/)).toBeNull();
+    expect(screen.queryByText("予想降雪量（1日合計）")).toBeNull();
   });
 
   test("only recommends post-snowfall periods with known calm conditions", () => {

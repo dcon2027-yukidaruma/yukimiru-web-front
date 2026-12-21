@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Icon, SegmentedControl } from "@openameba/spindle-ui";
+import { SegmentedControl } from "@openameba/spindle-ui";
 import { formatTime, formatValue } from "../lib/dashboard";
 import {
   fetchWeather,
@@ -95,7 +95,7 @@ export function SnowOutlook({
           onClick={(_, id) => {
             if (id === "24h" || id === "7d") onRangeChange(id);
           }}
-          size="large"
+          size="medium"
         />
       </div>
       {error || forecast?.status === "unavailable" ? (
@@ -118,15 +118,6 @@ export function SnowOutlook({
       ) : (
         <OutlookSkeleton range={range} />
       )}
-      <p className="safety-notice">
-        <Icon.CautionFill aria-hidden="true" focusable="false" />
-        <span>
-          <strong>
-            候補は気象条件の目安です。安全性を保証するものではありません。
-          </strong>{" "}
-          除雪の必要性は荷重の校正前は判定できません。雪下ろしの際は現地の状況を確認し、2人以上で作業し、命綱とヘルメットを使用してください。
-        </span>
-      </p>
     </section>
   );
 }
@@ -178,11 +169,6 @@ function OutlookSummary({
           {amount(range === "24h" ? (total?.snowfall ?? null) : dailyTotal)}{" "}
           <span>cm</span>
         </dd>
-        {range === "24h" && total && (
-          <dd className={styles.period}>
-            <PeriodLabel period={total} />
-          </dd>
-        )}
       </div>
       <div>
         <dt>{snowUncertain ? "確認できる降雪予想" : "最初の降雪予想"}</dt>
@@ -295,7 +281,7 @@ function DailyOutlook({ outlook }: { outlook: Outlook }) {
     <div>
       <div className={styles.dailyHeader} aria-hidden="true">
         <span>日付</span>
-        <span>予想降雪量（1日合計）</span>
+        <span>予想降雪量</span>
         <span>除雪候補</span>
       </div>
       <ul className={styles.dailyList} aria-label="日別の降雪と除雪候補">
