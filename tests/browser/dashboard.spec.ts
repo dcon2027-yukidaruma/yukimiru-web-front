@@ -94,8 +94,13 @@ test("loads simulation data, displays origin, calibration, uncertainty and readi
   await expect(page.locator("footer")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "除雪候補日" })).toBeVisible();
   await expect(
+    page.getByText("7日間の候補・試作", { exact: false }),
+  ).toHaveCount(0);
+  await expect(
     page.getByText("安全性を保証するものではありません。"),
   ).toBeVisible();
+  await expect(page.locator(".safety-notice svg")).toBeVisible();
+  await expect(page.locator(".safety-notice")).toContainText("2人以上で作業");
   await expect(
     page.locator(".candidate-detail").getByText("出典", { exact: true }),
   ).toHaveCount(0);
@@ -113,6 +118,8 @@ test("loads simulation data, displays origin, calibration, uncertainty and readi
   await expect(days.nth(1)).toHaveAttribute("aria-pressed", "true");
   await days.last().click();
   await expect(days.last()).toHaveAttribute("aria-pressed", "true");
+  await expect(days.first()).toHaveAttribute("aria-pressed", "false");
+  await expect(days.last()).toHaveCSS("box-shadow", "none");
   await expect(page.locator(".candidate-detail")).not.toContainText("選択日");
   const navigation = page.getByRole("navigation", { name: "サイト内の移動" });
   await expect(navigation.getByRole("link")).toHaveCount(3);
