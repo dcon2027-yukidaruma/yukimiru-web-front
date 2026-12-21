@@ -1,20 +1,18 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { roofMarkers, type RoofMode } from "../lib/roof-scenario";
 import { generateSnowMesh } from "../lib/roof-snow-wasm";
 import { buildHouseModel, disposeModel, roofDimensions } from "./roof-model";
 
 export type CameraAction =
   "left" | "right" | "up" | "down" | "closer" | "farther" | "reset";
 export type RoofScene = {
-  view: (mode: RoofMode, depthCm: number | null, selectedId: string) => void;
+  view: (depthCm: number | null) => void;
   camera: (action: CameraAction) => void;
   dispose: () => void;
 };
 
 export function mountRoofScene(
   host: HTMLElement,
-  overlay: HTMLElement,
   onSnowError: (failed: boolean) => void,
   onUnavailable: () => void,
 ): RoofScene {
@@ -75,27 +73,8 @@ export function mountRoofScene(
   });
   let snow: THREE.Mesh | null = null;
   host.dataset.snowDepth = "unavailable";
-  const markerGroup = new THREE.Group();
-  const markerGeometry = new THREE.SphereGeometry(0.115, 14, 12);
-  const markerMeshes = roofMarkers.map((marker) => {
-    const material = new THREE.MeshBasicMaterial({
-      color: 0x18835f,
-      depthTest: false,
-    });
-    const mesh = new THREE.Mesh(markerGeometry, material);
-    mesh.position.set(...marker.position);
-    mesh.renderOrder = 5;
-    markerGroup.add(mesh);
-    return mesh;
-  });
-  const markerElements =
-    overlay.querySelectorAll<HTMLButtonElement>("[data-roof-marker]");
-  const projection = new THREE.Vector3();
-  scene.add(markerGroup);
-  markerGroup.visible = false;
   let disposed = false;
   let generation = 0;
-  let currentMode: RoofMode = "snow";
   let currentDepth: number | null = null;
   let snowRenderFailed = false;
   let shadowDirty = true;
@@ -105,17 +84,6 @@ export function mountRoofScene(
     if (shadowDirty) renderer.shadowMap.needsUpdate = true;
     renderer.render(scene, camera);
     shadowDirty = false;
-    if (!markerGroup.visible) return;
-    for (const [index, element] of markerElements.entries()) {
-      projection.copy(markerMeshes[index].position).project(camera);
-      element.hidden =
-        projection.z < -1 ||
-        projection.z > 1 ||
-        Math.abs(projection.x) > 1 ||
-        Math.abs(projection.y) > 1;
-      element.style.left = `${(projection.x + 1) * 50}%`;
-      element.style.top = `${(1 - projection.y) * 50}%`;
-    }
   }
 
   function resize() {
@@ -178,33 +146,16 @@ export function mountRoofScene(
   }
 
   return {
-    view(mode, depthCm, selectedId) {
-      const changed =
-        mode !== currentMode || depthCm !== currentDepth || snowRenderFailed;
-      currentMode = mode;
+    view(depthCm) {
+      const changed = depthCm !== currentDepth || snowRenderFailed;
       currentDepth = depthCm;
-      markerGroup.visible = mode === "sensors";
-      markerMeshes.forEach((mesh, index) => {
-        const selected = roofMarkers[index].id === selectedId;
-        mesh.material.color.set(selected ? 0xe49335 : 0x18835f);
-        mesh.scale.setScalar(selected ? 1.5 : 1);
-      });
-      // The physical sensor locations are approximate. Translucency permits
-      // inspecting markers located below the roof without implying a cutaway plan.
-      for (const material of house.shellMaterials) {
-        material.transparent = mode === "sensors";
-        material.opacity = mode === "sensors" ? 0.4 : 1;
-        material.depthWrite = mode !== "sensors";
-      }
       if (changed) {
         const request = ++generation;
         clearSnow();
-        host.dataset.snowDepth =
-          mode === "snow" && depthCm === 0 ? "0" : "unavailable";
+        host.dataset.snowDepth = depthCm === 0 ? "0" : "unavailable";
         snowRenderFailed = false;
         onSnowError(false);
-        if (mode === "snow" && depthCm !== null && depthCm > 0)
-          void updateSnow(depthCm, request);
+        if (depthCm !== null && depthCm > 0) void updateSnow(depthCm, request);
       }
       shadowDirty = true;
       render();
@@ -266,8 +217,6 @@ export function mountRoofScene(
       clearSnow();
       snowMaterial.dispose();
       disposeModel(house.group);
-      markerGeometry.dispose();
-      markerMeshes.forEach((mesh) => mesh.material.dispose());
       sunlight.shadow.dispose();
       renderer.dispose();
       renderer.domElement.remove();

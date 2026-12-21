@@ -53,11 +53,25 @@ export function WeatherForecast() {
           <h2 id="weather-heading">週間気象予報</h2>
           <p>{forecast?.location ?? "新潟県長岡市周辺"}</p>
         </div>
-        {forecast?.status === "stale" && (
-          <span className="badge warning" role="status">
-            前回取得した予報
-          </span>
-        )}
+        <div className={styles.meta}>
+          {forecast?.status === "stale" && (
+            <span className="badge warning" role="status">
+              前回取得した予報
+            </span>
+          )}
+          {forecast?.fetched_at && (
+            <time dateTime={forecast.fetched_at}>
+              {formatTime(forecast.fetched_at)} 取得
+            </time>
+          )}
+          <TextLink
+            variant="subtle"
+            href="/settings/#data-sources"
+            aria-label="気象予報の出典"
+          >
+            出典
+          </TextLink>
+        </div>
       </div>
       {error || forecast?.status === "unavailable" ? (
         <p className="empty" role="status">
@@ -124,19 +138,6 @@ export function WeatherForecast() {
           気象予報を読み込んでいます…
         </p>
       )}
-      <p className={styles.source}>
-        <TextLink
-          variant="subtle"
-          href={forecast?.source_url ?? "https://open-meteo.com/"}
-        >
-          Open-Meteo
-        </TextLink>
-        {forecast?.fetched_at && (
-          <time dateTime={forecast.fetched_at}>
-            {formatTime(forecast.fetched_at)} JST 取得
-          </time>
-        )}
-      </p>
     </section>
   );
 }

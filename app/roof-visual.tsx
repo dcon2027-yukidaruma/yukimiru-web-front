@@ -2,16 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
+import { TextLink } from "@openameba/spindle-ui";
 import { formatValue, type Dashboard, type Source } from "../lib/dashboard";
 import { useRoofCalibration } from "../lib/roof-calibration";
 import { calculateSnowDepth } from "../lib/snow-depth";
-import { RoofDepthSettings } from "./roof-depth-settings";
-import {
-  markerStatus,
-  roofDepth,
-  roofMarkers,
-  type RoofMode,
-} from "../lib/roof-scenario";
+import { roofDepth } from "../lib/roof-scenario";
 import type { CameraAction, RoofScene } from "./roof-scene";
 
 const cameraControls: {
@@ -49,14 +44,11 @@ export function RoofVisual({
   const depth = calculateSnowDepth(data, calibration, disconnected);
   const { depthCm } = depth;
   const { label: depthLabel, message: depthMessage } = roofDepth(depth);
-  const [mode, setMode] = useState<RoofMode>("snow");
-  const [selectedId, setSelectedId] = useState(roofMarkers[0].id);
   const [status, setStatus] = useState<"loading" | "ready" | "unavailable">(
     "loading",
   );
   const [snowError, setSnowError] = useState(false);
   const host = useRef<HTMLDivElement>(null);
-  const overlay = useRef<HTMLDivElement>(null);
   const scene = useRef<RoofScene | null>(null);
 
   useEffect(() => {
@@ -68,12 +60,9 @@ export function RoofVisual({
         return import("./roof-scene");
       })
       .then(({ mountRoofScene }) => {
-        if (disposed || !host.current || !overlay.current) return;
-        scene.current = mountRoofScene(
-          host.current,
-          overlay.current,
-          setSnowError,
-          () => setStatus("unavailable"),
+        if (disposed || !host.current) return;
+        scene.current = mountRoofScene(host.current, setSnowError, () =>
+          setStatus("unavailable"),
         );
         setStatus("ready");
       })
@@ -88,8 +77,8 @@ export function RoofVisual({
   }, []);
 
   useEffect(() => {
-    if (status === "ready") scene.current?.view(mode, depthCm, selectedId);
-  }, [status, depthCm, mode, selectedId, data]);
+    if (status === "ready") scene.current?.view(depthCm);
+  }, [status, depthCm, data]);
 
   function handleKeys(event: KeyboardEvent<HTMLDivElement>) {
     if (event.target !== event.currentTarget) return;
@@ -100,8 +89,6 @@ export function RoofVisual({
     }
   }
 
-  const marker = roofMarkers.find((item) => item.id === selectedId)!;
-  const selectedMarkerStatus = markerStatus(marker, data, disconnected);
   const measuredDistance = depth.distanceCm;
   const referenceDistance = calibration?.referenceDistanceCm ?? null;
 
@@ -110,32 +97,10 @@ export function RoofVisual({
       <div className="roof-visual-grid">
         <div className="roof-model-column">
           <div className="roof-model-stage">
-            <div
-              className="roof-view-tabs"
-              role="group"
-              aria-label="3Dの表示内容"
-            >
-              <button
-                type="button"
-                aria-pressed={mode === "snow"}
-                onClick={() => setMode("snow")}
-              >
-                積雪深
-              </button>
-              <button
-                type="button"
-                aria-pressed={mode === "sensors"}
-                onClick={() => setMode("sensors")}
-              >
-                センサー配置（参考）
-              </button>
+            <div className="roof-model-label" aria-live="polite">
+              {source === "measured" ? "推定積雪深" : "再生積雪深（推定）"}
+              <strong>{depthLabel}</strong>
             </div>
-            {mode === "snow" && (
-              <div className="roof-model-label" aria-live="polite">
-                {source === "measured" ? "推定積雪深" : "再生積雪深（推定）"}
-                <strong>{depthLabel}</strong>
-              </div>
-            )}
             <div
               className="roof-viewport"
               role="group"
@@ -145,25 +110,6 @@ export function RoofVisual({
               data-render-state={status}
             >
               <div className="roof-canvas" ref={host} />
-              <div
-                className="roof-marker-layer"
-                ref={overlay}
-                hidden={mode !== "sensors" || status !== "ready"}
-              >
-                {roofMarkers.map((item, index) => (
-                  <button
-                    className="roof-marker"
-                    type="button"
-                    key={item.id}
-                    data-roof-marker={item.id}
-                    aria-label={item.label}
-                    aria-pressed={selectedId === item.id}
-                    onClick={() => setSelectedId(item.id)}
-                  >
-                    {index + 1}
-                  </button>
-                ))}
-              </div>
               {status !== "ready" && (
                 <p className="roof-render-placeholder" role="status">
                   {status === "loading"
@@ -171,7 +117,7 @@ export function RoofVisual({
                     : "この環境では3D表示を利用できません。積雪深の状態と計測値は右側または下で確認できます。"}
                 </p>
               )}
-              {status === "ready" && mode === "snow" && snowError && (
+              {status === "ready" && snowError && (
                 <p
                   className="roof-render-placeholder roof-render-error"
                   role="status"
@@ -199,9 +145,6 @@ export function RoofVisual({
               ))}
             </div>
           </div>
-          <p className="roof-model-caption">
-            ドラッグやスワイプで回転・ピンチで拡大縮小。キーボードでも操作できます。
-          </p>
         </div>
         <div className="roof-visual-details">
           <div className="roof-actual-status">
@@ -227,69 +170,31 @@ export function RoofVisual({
             <p>{depthMessage}</p>
             <p>荷重センサーが未校正のため、除雪の必要性は判定できません。</p>
           </div>
-          {mode === "snow" ? (
-            <div className="roof-actual-status">
-              <dl>
-                <div>
-                  <dt>超音波の計測距離</dt>
-                  <dd>
-                    {measuredDistance === null
-                      ? "―"
-                      : `${formatValue(measuredDistance)} cm`}
-                  </dd>
-                </div>
-                <div>
-                  <dt>無積雪時の基準距離</dt>
-                  <dd>
-                    {referenceDistance === null
-                      ? "未設定"
-                      : `${formatValue(referenceDistance)} cm`}
-                  </dd>
-                </div>
-              </dl>
-              <RoofDepthSettings source={source} calibration={calibration} />
-            </div>
-          ) : (
-            <div className="roof-sensor-panel">
-              <h3>センサーと計測装置</h3>
-              <label htmlFor="roof-marker-select">装置を選ぶ</label>
-              <select
-                id="roof-marker-select"
-                value={selectedId}
-                onChange={(event) => setSelectedId(event.target.value)}
-              >
-                {roofMarkers.map((item, index) => (
-                  <option value={item.id} key={item.id}>
-                    {index + 1}　{item.label}
-                  </option>
-                ))}
-              </select>
-              <div className="roof-marker-detail" aria-live="polite">
-                <h4>{marker.label}</h4>
-                <span className={`badge ${selectedMarkerStatus.state}`}>
-                  {selectedMarkerStatus.label}
-                </span>
-                <p>{marker.description}</p>
+          <div className="roof-actual-status">
+            <dl>
+              <div>
+                <dt>超音波の計測距離</dt>
+                <dd>
+                  {measuredDistance === null
+                    ? "―"
+                    : `${formatValue(measuredDistance)} cm`}
+                </dd>
               </div>
-              <p>
-                <a
-                  href="https://github.com/dcon2027-yukidaruma/yukimiru_hardware/blob/main/params/project_spec.yaml"
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  模擬屋根の仕様
-                </a>
-                ・
-                <a
-                  href="https://github.com/dcon2027-yukidaruma/yukimiru-client/blob/main/docs/spec.md"
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  センサー仕様
-                </a>
-              </p>
-            </div>
-          )}
+              <div>
+                <dt>無積雪時の基準距離</dt>
+                <dd>
+                  {referenceDistance === null
+                    ? "未設定"
+                    : `${formatValue(referenceDistance)} cm`}
+                </dd>
+              </div>
+            </dl>
+            <p>
+              <TextLink variant="subtle" href="/settings/">
+                積雪深の設定
+              </TextLink>
+            </p>
+          </div>
         </div>
       </div>
     </section>

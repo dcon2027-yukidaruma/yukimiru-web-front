@@ -50,6 +50,26 @@ describe("R2 static Worker", () => {
     );
   });
 
+  test("serves the independent settings page via both URL forms", async () => {
+    const { request, get } = setup();
+    for (const path of [
+      "/settings",
+      "/settings/",
+      "/settings/?view=calibration",
+    ]) {
+      const settings = await request(path);
+      expect(settings.status).toBe(200);
+      expect(settings.headers.get("Content-Type")).toContain("text/html");
+      expect(settings.headers.get("Cache-Control")).toBe("no-cache");
+      expect(get).toHaveBeenLastCalledWith(
+        "releases/example-sha/settings.html",
+      );
+    }
+    const head = await request("/settings/", { method: "HEAD" });
+    expect(head.status).toBe(200);
+    expect(await head.text()).toBe("");
+  });
+
   test("supports HEAD and matching ETag with no response body", async () => {
     const { request } = setup();
     const head = await request("/", { method: "HEAD" });

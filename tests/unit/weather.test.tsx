@@ -121,9 +121,10 @@ describe("weather shelf", () => {
         .every((metric) => metric.textContent?.includes("―")),
     ).toBe(true);
     expect(
-      screen.getByRole("link", { name: "Open-Meteo" }).getAttribute("href"),
-    ).toBe("https://open-meteo.com/");
-    expect(screen.getByText(/9:00 JST 取得/)).toBeTruthy();
+      screen.getByRole("link", { name: "気象予報の出典" }).getAttribute("href"),
+    ).toBe("/settings/#data-sources");
+    expect(screen.getByText(/9:00 取得/)).toBeTruthy();
+    expect(screen.queryByText(/JST|Open-Meteo/)).toBeNull();
   });
 
   test("automatically refreshes a fresh forecast after 30 minutes", async () => {

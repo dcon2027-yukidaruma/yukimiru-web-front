@@ -1,0 +1,90 @@
+import { expect, test } from "./test";
+import { fixture } from "../fixtures";
+
+test("settings has its own route and retains separate measured and demo values", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: "設定", exact: true }).click();
+  await expect(page).toHaveURL(/\/settings\/$/);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "設定" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "設定", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
+  const measured = page.getByRole("region", { name: "実測", exact: true });
+  const demo = page.getByRole("region", { name: "デモ・再生", exact: true });
+  const distance = "無積雪時の基準距離（cm）";
+  const confirmation = "センサーの向きと基準距離を確認済み";
+  await measured.getByLabel(distance).fill("62");
+  await measured.getByLabel(confirmation).check();
+  await measured.getByRole("button", { name: "保存する" }).click();
+  await expect(measured.getByRole("status")).toContainText(
+    "設定を保存しました",
+  );
+  await expect(demo.getByLabel(distance)).toBeEmpty();
+  await demo.getByLabel(distance).fill("80");
+  await demo.getByLabel(confirmation).check();
+  await demo.getByRole("button", { name: "保存する" }).click();
+  await expect(demo.getByRole("status")).toContainText("設定を保存しました");
+  const response = await page.goto("/settings");
+  expect(response?.status()).toBe(200);
+  await expect(measured.getByLabel(distance)).toHaveValue("62");
+  await expect(demo.getByLabel(distance)).toHaveValue("80");
+  await measured.getByRole("button", { name: "設定を削除" }).click();
+  await expect(measured.getByLabel(distance)).toBeEmpty();
+  await expect(demo.getByLabel(distance)).toHaveValue("80");
+  await page.getByRole("link", { name: "概要", exact: true }).click();
+  await expect(page).toHaveURL(/\/#main$/);
+});
+
+test("settings anchors and five mobile destinations work in dark mode", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ colorScheme: "dark" });
+  const response = await page.goto("/settings/#data-sources");
+  expect(response?.status()).toBe(200);
+  await expect(
+    page.getByRole("region", { name: "データの出典" }),
+  ).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open-Meteo" })).toHaveAttribute(
+    "href",
+    "https://open-meteo.com/",
+  );
+  await expect(page.getByRole("link", { name: "CC BY 4.0" })).toHaveAttribute(
+    "href",
+    "https://creativecommons.org/licenses/by/4.0/",
+  );
+  const navigation = page.getByRole("navigation", { name: "サイト内の移動" });
+  await expect(navigation.getByRole("link")).toHaveCount(5);
+  for (const link of await navigation.getByRole("link").all()) {
+    const bounds = await link.boundingBox();
+    expect(bounds).not.toBeNull();
+    expect(bounds!.x).toBeGreaterThanOrEqual(0);
+    expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(391);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    390,
+  );
+  await expect(
+    navigation.getByRole("link", { name: "設定", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
+});
+
+test("returning to a dashboard section waits for its asynchronously loaded heading", async ({
+  page,
+}) => {
+  await page.route("**/api/v1/dashboard?*", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    await route.fulfill({ json: fixture });
+  });
+  await page.goto("/settings/");
+  await page.getByRole("link", { name: "履歴", exact: true }).click();
+  await expect(page).toHaveURL(/\/#history-heading$/);
+  await expect(
+    page.getByRole("link", { name: "履歴", exact: true }),
+  ).toHaveAttribute("aria-current", "location");
+  await expect(page.locator("#history-heading")).toBeInViewport();
+});

@@ -23,6 +23,7 @@ vi.mock("../../app/weather-forecast", () => ({ WeatherForecast: () => null }));
 
 afterEach(() => {
   cleanup();
+  window.history.replaceState(null, "", "/");
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
@@ -222,16 +223,26 @@ describe("dashboard interactions", () => {
     fireEvent.click(screen.getByRole("button", { name: /2026-12-21/ }));
     expect(screen.getByText("降雪が少ない仮定です。")).toBeTruthy();
     fireEvent.click(screen.getByRole("link", { name: "計測値" }));
-    expect(
-      screen.getByRole("link", { name: "計測値" }).getAttribute("aria-current"),
-    ).toBe("location");
-    expect(screen.getByText("仮定の予報シナリオ（デモ）")).toBeTruthy();
+    await vi.waitFor(() =>
+      expect(
+        screen
+          .getByRole("link", { name: "計測値" })
+          .getAttribute("aria-current"),
+      ).toBe("location"),
+    );
+    expect(screen.getByText("仮定の条件です。")).toBeTruthy();
+    expect(screen.queryByText("仮定の予報シナリオ（デモ）")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "データの出典" })).toBeNull();
+    expect(screen.queryByText("出典について")).toBeNull();
+    expect(screen.queryByText("データ更新あり")).toBeNull();
     expect(screen.getByText("CRC error")).toBeTruthy();
     expect(screen.getByText("-8,388,608")).toBeTruthy();
     expect(screen.queryByText("積雪深の算出は未校正")).toBeNull();
     expect(screen.getByRole("img")).toBeTruthy();
     fireEvent.click(screen.getByText("記録の一覧を見る（4件）"));
     expect(within(screen.getByRole("table")).getByText("-40")).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: "計測日時" })).toBeTruthy();
+    expect(screen.queryByText(/JST/)).toBeNull();
     fireEvent.change(screen.getByLabelText("グラフの項目"), {
       target: { value: "ds18b20:temperature_c" },
     });

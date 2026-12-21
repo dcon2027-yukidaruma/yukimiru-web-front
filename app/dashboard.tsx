@@ -7,6 +7,7 @@ import { Table } from "@openameba/spindle-ui/Table";
 import { InlineNotification } from "@openameba/spindle-ui";
 import { RoofVisual } from "./roof-visual";
 import { WeatherForecast } from "./weather-forecast";
+import { SiteHeader } from "./site-header";
 import {
   type Dashboard,
   type Source,
@@ -25,21 +26,6 @@ import {
 
 const refreshMilliseconds = 30_000;
 
-const navigation = [
-  { id: "main", label: "概要", icon: "M3 11 12 3l9 8v10h-7v-7h-4v7H3Z" },
-  {
-    id: "candidate-heading",
-    label: "除雪候補日",
-    icon: "M4 6h16v15H4ZM4 10h16M8 3v6m8-6v6M8 15h3m2 0h3",
-  },
-  {
-    id: "sensors-heading",
-    label: "計測値",
-    icon: "M5 5h14v14H5ZM9 1v4m6-4v4m-6 14v4m6-4v4M1 9h4m-4 6h4m14-6h4m-4 6h4M9 12h6m-3-3v6",
-  },
-  { id: "history-heading", label: "履歴", icon: "M4 3v17h17M7 14l5-5 4 3 5-6" },
-];
-
 const sourceOptions = [
   { id: "simulation", label: "デモ・再生" },
   { id: "measured", label: "実測" },
@@ -51,42 +37,12 @@ export function DashboardPage() {
       ? "measured"
       : "simulation";
   const [source, setSource] = useState<Source>(initialSource);
-  const [active, setActive] = useState("main");
   return (
     <div className="shell">
       <a className="skip" href="#main">
         本文へ移動
       </a>
-      <header className="site-header">
-        <div className="site-nav">
-          <a
-            className="brand"
-            href="#main"
-            onClick={() => setActive("main")}
-            aria-label="ユキミル 概要"
-          >
-            <span className="brand-mark" aria-hidden="true">
-              ❄
-            </span>
-            ユキミル
-          </a>
-          <nav className="site-navigation" aria-label="ダッシュボード内の移動">
-            {navigation.map((item) => (
-              <a
-                key={item.id}
-                href={`#${item.id}`}
-                aria-current={active === item.id ? "location" : undefined}
-                onClick={() => setActive(item.id)}
-              >
-                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                  <path d={item.icon} />
-                </svg>
-                <span>{item.label}</span>
-              </a>
-            ))}
-          </nav>
-        </div>
-      </header>
+      <SiteHeader page="dashboard" />
       <main id="main">
         <div
           className="source-tabs"
@@ -204,9 +160,7 @@ function DashboardContent({ source }: { source: Source }) {
           <p>
             最終計測{" "}
             <strong>
-              {data?.latest
-                ? `${formatTime(data.latest.observed_at)} JST`
-                : "未取得"}
+              {data?.latest ? formatTime(data.latest.observed_at) : "未取得"}
             </strong>
           </p>
         </div>
@@ -244,11 +198,9 @@ function DashboardContent({ source }: { source: Source }) {
                 <h2 id="sensors-heading">現在の計測値</h2>
                 <p>全7系統の計測値と状態</p>
               </div>
-              <span
-                className={`badge ${data.stale || error ? "warning" : "neutral"}`}
-              >
-                {data.stale || error ? "更新なし・要確認" : "データ更新あり"}
-              </span>
+              {(data.stale || error) && (
+                <span className="badge warning">更新なし・要確認</span>
+              )}
             </div>
             {!data.latest && (
               <p className="empty">
@@ -299,32 +251,6 @@ function DashboardContent({ source }: { source: Source }) {
             </div>
           </section>
           <History data={data} />
-          <section
-            className="provenance section"
-            aria-labelledby="source-heading"
-          >
-            <h2 id="source-heading">データの出典</h2>
-            <dl>
-              <div>
-                <dt>実測</dt>
-                <dd>Raspberry Piセンサーから取得した測定値です。</dd>
-              </div>
-              <div>
-                <dt>シミュレーション</dt>
-                <dd>エミュレーターまたは再生データです。</dd>
-              </div>
-              <div>
-                <dt>気象観測履歴</dt>
-                <dd>未連携</dd>
-              </div>
-              <div>
-                <dt>実際の気象予報</dt>
-                <dd>
-                  Open-Meteoの長岡市周辺の週間予報です。候補日のデモは仮定の予報シナリオを使用しています。
-                </dd>
-              </div>
-            </dl>
-          </section>
         </>
       )}
     </>
@@ -399,9 +325,6 @@ function CandidateSection({
           <h2 id="candidate-heading">除雪候補日</h2>
           <p>7日間の候補・試作（日付を選んで理由を確認）</p>
         </div>
-        <TextLink variant="subtle" href="#source-heading">
-          出典について
-        </TextLink>
       </div>
       {unavailable && (
         <p className="empty">新しい計測がないため、判定できません。</p>
@@ -444,10 +367,6 @@ function CandidateSection({
               </span>
             </p>
             <dl>
-              <div>
-                <dt>出典</dt>
-                <dd>{sourceLabels[selected.source] ?? selected.source}</dd>
-              </div>
               <div>
                 <dt>不確実性</dt>
                 <dd>{selected.uncertainty}</dd>
@@ -568,7 +487,7 @@ function History({ data }: { data: Dashboard }) {
             <Table.Frame borderTypes={["horizontal"]} rounded striped>
               <Table.Header>
                 <Table.Row>
-                  <Table.Head scope="col">計測日時（JST）</Table.Head>
+                  <Table.Head scope="col">計測日時</Table.Head>
                   <Table.Head scope="col">値（{item.unit}）</Table.Head>
                 </Table.Row>
               </Table.Header>

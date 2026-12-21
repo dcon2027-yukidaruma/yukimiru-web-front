@@ -155,17 +155,18 @@ p {
   gap: 36px;
 }
 .brand {
-  font-size: 24px;
+  font-size: 20px;
   font-weight: bold;
   text-decoration: none;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
+  line-height: 1.25;
   white-space: nowrap;
 }
 .brand-mark {
   color: var(--accent-ink);
-  font-size: 25px;
+  font-size: 32px;
   display: block;
   line-height: 1;
   font-family: system-ui, sans-serif;
@@ -184,7 +185,8 @@ p {
   text-decoration: none;
   white-space: nowrap;
 }
-.site-navigation a[aria-current="location"] {
+.site-navigation a[aria-current="location"],
+.site-navigation a[aria-current="page"] {
   color: var(--accent-ink);
   font-weight: bold;
 }
@@ -574,6 +576,9 @@ summary {
   color: var(--muted);
   font-size: 13px;
 }
+.provenance dd a {
+  color: var(--accent-ink);
+}
 @media (max-width: 840px) {
   .site-nav {
     gap: 16px;
@@ -597,17 +602,17 @@ summary {
     gap: 8px;
   }
   .brand {
-    font-size: 21px;
+    font-size: 18px;
   }
   .brand-mark {
-    font-size: 22px;
+    font-size: 28px;
   }
   .site-navigation {
     position: fixed;
     inset: auto 0 0;
     z-index: 10;
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(5, 1fr);
     gap: 0;
     min-height: 60px;
     padding-bottom: env(safe-area-inset-bottom);
@@ -767,35 +772,6 @@ summary {
     light-dark(#e7eff1, #192832)
   );
 }
-.roof-view-tabs {
-  position: absolute;
-  z-index: 4;
-  top: 12px;
-  left: 12px;
-  display: flex;
-  gap: 2px;
-  padding: 3px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--surface);
-}
-.roof-view-tabs button {
-  background: transparent;
-  border: none;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: normal;
-  border-radius: 4px;
-  white-space: nowrap;
-  padding: 7px 12px;
-  min-height: 38px;
-  cursor: pointer;
-}
-.roof-view-tabs button[aria-pressed="true"] {
-  background: var(--accent-surface);
-  color: var(--accent-ink);
-  font-weight: bold;
-}
 .roof-model-label {
   position: absolute;
   z-index: 2;
@@ -839,35 +815,6 @@ summary {
 }
 .roof-canvas canvas:active {
   cursor: grabbing;
-}
-.roof-marker-layer {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-.roof-marker-layer[hidden] {
-  display: none;
-}
-.roof-marker {
-  position: absolute;
-  width: 34px;
-  height: 34px;
-  transform: translate(-50%, -50%);
-  border: 2px solid var(--white-100);
-  border-radius: 50%;
-  background: #176c53;
-  color: #fff;
-  font-size: 13px;
-  font-weight: bold;
-  box-shadow: 0 2px 5px #08121a66;
-  cursor: pointer;
-  pointer-events: auto;
-}
-.roof-marker[aria-pressed="true"] {
-  background: #8b5513;
-  z-index: 2;
-  outline: 2px solid #ddb071;
-  outline-offset: 2px;
 }
 .roof-camera-controls {
   position: absolute;
@@ -918,12 +865,6 @@ summary {
   border: 1px solid var(--line);
   border-radius: 4px;
 }
-.roof-model-caption {
-  color: var(--muted);
-  font-size: 12px;
-  margin-top: 8px;
-  line-height: 1.5;
-}
 .roof-visual-details {
   min-width: 0;
   display: grid;
@@ -963,20 +904,37 @@ summary {
 .roof-actual-status .badge {
   font-size: 13px;
 }
-.roof-depth-settings {
-  margin-top: 12px;
+.settings-content {
+  max-width: 880px;
 }
-.roof-depth-settings summary {
-  color: var(--accent-ink);
-  min-height: 44px;
-  padding-block: 8px;
-  cursor: pointer;
-  font-size: 14px;
+.settings-content .section-heading p {
+  max-width: 64ch;
+  line-height: 1.7;
+}
+.roof-calibration-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.roof-depth-settings {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 16px;
+}
+.roof-calibration-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.roof-calibration-heading h3 {
+  font-weight: bold;
 }
 .roof-depth-settings form {
   display: grid;
-  gap: 8px;
-  padding-block: 8px;
+  gap: 10px;
 }
 .roof-depth-settings form p {
   margin-top: 0;
@@ -1011,32 +969,15 @@ summary {
   flex-wrap: wrap;
   gap: 8px;
 }
-.roof-sensor-panel label {
-  font-size: 12px;
+.roof-depth-settings [role="status"] {
+  margin-top: 12px;
   color: var(--muted);
-  display: block;
-  margin-bottom: 4px;
-}
-.roof-sensor-panel select {
-  width: 100%;
   font-size: 13px;
 }
-.roof-marker-detail {
-  border-left: 3px solid var(--accent);
-  padding: 8px 10px;
-  margin-top: 12px;
-  background: var(--color-surface-secondary);
-}
-.roof-marker-detail h4 {
-  font-size: 14px;
-  font-weight: bold;
-  margin: 0 0 4px;
-}
-.roof-marker-detail p {
-  margin-top: 6px;
-}
-.roof-sensor-panel a {
-  color: var(--accent-ink);
+@media (max-width: 640px) {
+  .roof-calibration-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 @media (max-width: 760px) {
   .roof-visual-grid {
@@ -1045,15 +986,6 @@ summary {
   }
   .roof-viewport {
     height: clamp(290px, 76vw, 370px);
-  }
-  .roof-view-tabs {
-    left: 8px;
-    top: 8px;
-  }
-  .roof-view-tabs button {
-    min-height: 44px;
-    padding: 5px 8px;
-    font-size: 11px;
   }
   .roof-model-label {
     top: 14px;
@@ -1069,10 +1001,6 @@ summary {
   .roof-camera-controls button {
     min-height: 44px;
     min-width: 44px;
-  }
-  .roof-marker {
-    width: 44px;
-    height: 44px;
   }
   .roof-visual-details {
     gap: 8px;

@@ -59,7 +59,12 @@ const worker = {
       path.includes("\\")
     )
       return new Response("Invalid path", { status: 400 });
-    const key = path === "/" ? "index.html" : path.slice(1);
+    const key =
+      path === "/"
+        ? "index.html"
+        : path === "/settings" || path === "/settings/"
+          ? "settings.html"
+          : path.slice(1);
     const prefix = key.startsWith("_next/static/") ? "assets" : env.RELEASE;
     const object = await env.ASSETS.get(`${prefix}/${key}`);
     if (!object) return new Response("Not found", { status: 404 });

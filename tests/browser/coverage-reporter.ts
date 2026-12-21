@@ -34,7 +34,7 @@ export default class BrowserCoverage implements Reporter {
         outputDir: join("coverage", project),
         reports: ["html", "json-summary", "text"],
         sourceFilter: (source: string) =>
-          /(?:^|\/)(?:app\/(?:dashboard\.tsx|weather-forecast\.tsx|roof-[^/]+\.tsx?)|lib\/(?:dashboard|weather|snow-depth|roof-[^/]+)\.ts)$/.test(
+          /(?:^|\/)(?:app\/(?:dashboard\.tsx|site-header\.tsx|data-sources\.tsx|settings\/[^/]+\.tsx|weather-forecast\.tsx|roof-[^/]+\.tsx?)|lib\/(?:dashboard|weather|snow-depth|roof-[^/]+)\.ts)$/.test(
             source.replace(/\\/g, "/"),
           ),
         sourceMapResolver: async (url) =>

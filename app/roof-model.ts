@@ -171,7 +171,7 @@ export function buildHouseModel() {
   }
   for (const x of [-1.55, 1.55]) window(x, 2.05, -4.025, false);
 
-  return { group, shellMaterials: [siding, roof, trim], baseMaterial: ground };
+  return { group };
 }
 
 export function disposeModel(group: THREE.Object3D) {
