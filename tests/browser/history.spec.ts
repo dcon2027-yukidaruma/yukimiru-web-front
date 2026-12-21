@@ -1,0 +1,103 @@
+import { expect, test } from "./test";
+import { emptyDashboard, fixture } from "../fixtures";
+import type { Dashboard, Source } from "../../lib/dashboard";
+
+const dashboardRoute = "**/api/v1/dashboard?*";
+
+test("history is a dedicated measurement page in both modes", async ({
+  page,
+}, testInfo) => {
+  if (testInfo.project.name === "integration") {
+    await page.route(dashboardRoute, async (route) => {
+      const source = new URL(route.request().url()).searchParams.get(
+        "source",
+      ) as Source;
+      await route.fulfill({
+        json: source === "simulation" ? fixture : emptyDashboard(source),
+      });
+    });
+  }
+  await page.goto("/history/");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "計測の履歴" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "履歴", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
+  await expect(page.getByText(/取得済み [1-9]\d*件/)).toBeVisible();
+  await expect(page.getByRole("table")).toBeVisible();
+  await expect(
+    page.getByRole("columnheader", { name: "取得状態" }),
+  ).toBeVisible();
+  await page.getByLabel("グラフの項目").selectOption("hc_sr04:distance_cm");
+  await expect(
+    page.getByRole("heading", { name: "超音波距離 / 距離" }),
+  ).toBeVisible();
+  await page.getByRole("tab", { name: "実測", exact: true }).click();
+  await expect(
+    page.getByRole("tab", { name: "実測", exact: true }),
+  ).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByText(/取得済み \d+件/)).toBeVisible();
+  await page.getByRole("link", { name: "概要", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "屋根雪のようす" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("tab", { name: "実測", exact: true }),
+  ).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("heading", { name: "計測の履歴" })).toHaveCount(
+    0,
+  );
+});
+test("history exposes data range, time, state, missing values and pagination on mobile", async ({
+  page,
+}) => {
+  const samples = Array.from({ length: 30 }, (_, index) => ({
+    ...fixture.latest!,
+    observed_at: new Date(Date.UTC(2026, 11, 21, 0, index)).toISOString(),
+    readings:
+      index === 29
+        ? {
+            ...fixture.latest!.readings,
+            am2302: { status: "read_error", error: "取得失敗" },
+          }
+        : fixture.latest!.readings,
+  }));
+  const data: Dashboard = { ...fixture, history: samples };
+  await page.route(dashboardRoute, (route) => route.fulfill({ json: data }));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.goto("/history/");
+  await expect(page.getByText(/取得済み 30件/)).toBeVisible();
+  await expect(page.getByRole("img", { name: /計測値グラフ/ })).toBeVisible();
+  const table = page.getByRole("table");
+  await expect(table.getByRole("row")).toHaveCount(26);
+  await expect(table.getByRole("row").nth(1)).toContainText("09:29:00");
+  await expect(table.getByRole("row").nth(1)).toContainText("取得失敗");
+  await page.getByRole("button", { name: "次へ" }).click();
+  await expect(table.getByRole("row")).toHaveCount(6);
+  await expect(page.getByText("26–30 / 30件")).toBeVisible();
+  await page.getByRole("button", { name: "前へ" }).click();
+  await page
+    .getByRole("combobox", { name: "状態", exact: true })
+    .selectOption("read_error");
+  await expect(table.getByRole("row")).toHaveCount(2);
+  await expect(table.getByRole("row").nth(1)).toContainText("―");
+  await page
+    .getByRole("combobox", { name: "状態", exact: true })
+    .selectOption("all");
+  await page.getByLabel("グラフの項目").selectOption("ds18b20:temperature_c");
+  await expect(page.getByText("表示できる履歴がありません。")).toBeVisible();
+  await page.getByLabel("開始日").fill("2026-12-22");
+  await page.getByLabel("終了日").fill("2026-12-21");
+  await expect(
+    page.getByRole("alert").filter({ hasText: "開始日は終了日以前" }),
+  ).toBeVisible();
+  await expect(page.getByText("該当する記録がありません。")).toBeVisible();
+  await page.getByRole("button", { name: "期間を解除" }).click();
+  await page.getByLabel("グラフの項目").selectOption("am2302:humidity_percent");
+  await expect(page.getByRole("img", { name: /計測値グラフ/ })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    390,
+  );
+});

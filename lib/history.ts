@@ -1,0 +1,84 @@
+import { readValue, type Sample, type SensorState } from "./dashboard";
+
+export type HistoryRecord = {
+  date: string;
+  value: number | null;
+  state: SensorState;
+  error?: string;
+};
+
+const calibrationRequired = new Set([
+  "hx711_10kg",
+  "hx711_5kg",
+  "hc_sr04",
+  "uart",
+  "ads1115",
+]);
+
+const japanDate = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Tokyo",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+const japanTime = new Intl.DateTimeFormat("ja-JP", {
+  timeZone: "Asia/Tokyo",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+});
+
+export function formatHistoryTime(date: string): string {
+  return japanTime.format(new Date(date));
+}
+
+export function historyRecords(
+  samples: Sample[],
+  sensor: string,
+  key: string,
+  start: string,
+  end: string,
+): HistoryRecord[] {
+  return samples
+    .filter((sample) => {
+      const day = japanDate.format(new Date(sample.observed_at));
+      return (!start || day >= start) && (!end || day <= end);
+    })
+    .sort(
+      (left, right) =>
+        Date.parse(left.observed_at) - Date.parse(right.observed_at),
+    )
+    .map((sample) => {
+      const reading = sample.readings[sensor];
+      const value = readValue(sample, sensor, key);
+      let state: SensorState;
+      if (!reading || reading.status === "missing") {
+        state = "missing";
+      } else if (
+        reading.status === "disconnected" ||
+        reading.status === "not_connected"
+      ) {
+        state = "not_connected";
+      } else if (reading.status !== "ok" && reading.status !== "uncalibrated") {
+        state = "read_error";
+      } else if (value === null) {
+        state = "missing";
+      } else {
+        state =
+          reading.status === "uncalibrated" || calibrationRequired.has(sensor)
+            ? "uncalibrated"
+            : "ok";
+      }
+      return {
+        date: sample.observed_at,
+        value,
+        state,
+        error: reading?.error,
+      };
+    });
+}

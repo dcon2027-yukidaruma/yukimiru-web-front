@@ -185,6 +185,34 @@ jobs:
           grep -q 'ユキミル' "$RUNNER_TEMP/site.html"
           curl --fail --silent --show-error --retry 5 --retry-all-errors https://yukimiru.iy0306.com/settings/ -o "$RUNNER_TEMP/settings.html"
           grep -q '積雪深の設定' "$RUNNER_TEMP/settings.html"
+          curl --fail --silent --show-error --retry 5 --retry-all-errors https://yukimiru.iy0306.com/history/ -o "$RUNNER_TEMP/history.html"
+          cmp out/history/index.html "$RUNNER_TEMP/history.html"
           curl --fail --silent --show-error --retry 5 --retry-all-errors https://yukimiru.iy0306.com/wasm/roof_snow.wasm -D "$RUNNER_TEMP/roof_snow.headers" -o "$RUNNER_TEMP/roof_snow.wasm"
           grep -qi '^content-type: application/wasm' "$RUNNER_TEMP/roof_snow.headers"
           cmp out/wasm/roof_snow.wasm "$RUNNER_TEMP/roof_snow.wasm"
+      - name: Verify client navigation payloads
+        run: |
+          origin="https://yukimiru.iy0306.com"
+          for route in settings history; do
+            curl --fail --silent --show-error --retry 5 --retry-all-errors "$origin/$route" -o "$RUNNER_TEMP/route.html"
+            cmp "out/$route/index.html" "$RUNNER_TEMP/route.html"
+          done
+          for payload in index.txt settings/index.txt history/index.txt settings/__next._tree.txt history/__next._tree.txt; do
+            curl --fail --silent --show-error --retry 5 --retry-all-errors -H 'RSC: 1' "$origin/$payload?_rsc=verify" -D "$RUNNER_TEMP/route.headers" -o "$RUNNER_TEMP/route.txt"
+            grep -qi '^content-type: text/plain' "$RUNNER_TEMP/route.headers"
+            cmp "out/$payload" "$RUNNER_TEMP/route.txt"
+          done
+      - name: Verify noindex on public pages
+        run: |
+          for path in / /settings/ /history/; do
+            curl --fail --silent --show-error --retry 5 --retry-all-errors "https://yukimiru.iy0306.com${path}" -D "$RUNNER_TEMP/robots.headers" -o "$RUNNER_TEMP/robots.html"
+            grep -qi '^x-robots-tag: noindex' "$RUNNER_TEMP/robots.headers"
+            grep -q '<meta name="robots" content="noindex"' "$RUNNER_TEMP/robots.html"
+          done
+      - name: Verify social preview
+        run: |
+          grep -Fq '<meta property="og:image" content="https://yukimiru.iy0306.com/social-card.png"' "$RUNNER_TEMP/site.html"
+          grep -Fq '<meta name="twitter:card" content="summary_large_image"' "$RUNNER_TEMP/site.html"
+          curl --fail --silent --show-error --retry 5 --retry-all-errors https://yukimiru.iy0306.com/social-card.png -D "$RUNNER_TEMP/social-card.headers" -o "$RUNNER_TEMP/social-card.png"
+          grep -qi '^content-type: image/png' "$RUNNER_TEMP/social-card.headers"
+          cmp out/social-card.png "$RUNNER_TEMP/social-card.png"

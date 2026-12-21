@@ -36,7 +36,7 @@ test("renders a standalone settings page with source attribution and dashboard n
     screen.getByRole("link", { name: "設定" }).getAttribute("aria-current"),
   ).toBe("page");
   expect(screen.getByRole("link", { name: "概要" }).getAttribute("href")).toBe(
-    "/#main",
+    "/",
   );
   expect(screen.getByRole("region", { name: "データの出典" }).id).toBe(
     "data-sources",

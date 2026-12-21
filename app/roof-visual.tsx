@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
-import { TextLink } from "@openameba/spindle-ui";
+import Link from "next/link";
 import { formatValue, type Dashboard, type Source } from "../lib/dashboard";
 import { useRoofCalibration } from "../lib/roof-calibration";
 import { calculateSnowDepth } from "../lib/snow-depth";
@@ -190,9 +190,12 @@ export function RoofVisual({
               </div>
             </dl>
             <p>
-              <TextLink variant="subtle" href="/settings/">
+              <Link
+                className="spui-TextLink spui-TextLink--subtle"
+                href="/settings/"
+              >
                 積雪深の設定
-              </TextLink>
+              </Link>
             </p>
           </div>
         </div>

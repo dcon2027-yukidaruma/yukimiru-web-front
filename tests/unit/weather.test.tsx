@@ -122,7 +122,7 @@ describe("weather shelf", () => {
     ).toBe(true);
     expect(
       screen.getByRole("link", { name: "気象予報の出典" }).getAttribute("href"),
-    ).toBe("/settings/#data-sources");
+    ).toMatch(/^\/settings\/?#data-sources$/);
     expect(screen.getByText(/9:00 取得/)).toBeTruthy();
     expect(screen.queryByText(/JST|Open-Meteo/)).toBeNull();
   });

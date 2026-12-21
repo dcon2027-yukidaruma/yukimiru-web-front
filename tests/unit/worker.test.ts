@@ -32,6 +32,7 @@ describe("R2 static Worker", () => {
     expect(root.status).toBe(200);
     expect(await root.text()).toBe("static content");
     expect(root.headers.get("Content-Type")).toBe("text/html; charset=utf-8");
+    expect(root.headers.get("X-Robots-Tag")).toBe("noindex");
     expect(root.headers.get("X-Content-Type-Options")).toBe("nosniff");
     expect(root.headers.get("Referrer-Policy")).toBe(
       "strict-origin-when-cross-origin",
@@ -48,26 +49,52 @@ describe("R2 static Worker", () => {
     expect(chunk.headers.get("Cache-Control")).toBe(
       "public, max-age=31536000, immutable",
     );
+    expect(chunk.headers.has("X-Robots-Tag")).toBe(false);
   });
 
-  test("serves the independent settings page via both URL forms", async () => {
+  test("serves the independent static pages via both URL forms", async () => {
+    const { request, get } = setup();
+    for (const route of ["settings", "history"]) {
+      for (const path of [`/${route}`, `/${route}/`, `/${route}/?view=all`]) {
+        const page = await request(path);
+        expect(page.status).toBe(200);
+        expect(page.headers.get("Content-Type")).toContain("text/html");
+        expect(page.headers.get("X-Robots-Tag")).toBe("noindex");
+        expect(page.headers.get("Cache-Control")).toBe("no-cache");
+        expect(get).toHaveBeenLastCalledWith(
+          `releases/example-sha/${route}/index.html`,
+        );
+      }
+      const head = await request(`/${route}/`, { method: "HEAD" });
+      expect(head.status).toBe(200);
+      expect(await head.text()).toBe("");
+    }
+  });
+
+  test("serves the current release's Flight and prefetch payloads as text", async () => {
     const { request, get } = setup();
     for (const path of [
-      "/settings",
-      "/settings/",
-      "/settings/?view=calibration",
+      "index.txt",
+      "settings/index.txt",
+      "settings/__next._tree.txt",
+      "history/index.txt",
+      "history/__next._tree.txt",
     ]) {
-      const settings = await request(path);
-      expect(settings.status).toBe(200);
-      expect(settings.headers.get("Content-Type")).toContain("text/html");
-      expect(settings.headers.get("Cache-Control")).toBe("no-cache");
-      expect(get).toHaveBeenLastCalledWith(
-        "releases/example-sha/settings.html",
+      const payload = await request(`/${path}?_rsc=cache-key`, {
+        headers: { RSC: "1" },
+      });
+      expect(payload.status).toBe(200);
+      expect(await payload.text()).toBe("static content");
+      expect(payload.headers.get("Content-Type")).toBe(
+        "text/plain; charset=utf-8",
       );
+      expect(payload.headers.get("Cache-Control")).toBe("no-cache");
+      expect(payload.headers.has("X-Robots-Tag")).toBe(false);
+      expect(get).toHaveBeenLastCalledWith(`releases/example-sha/${path}`);
     }
-    const head = await request("/settings/", { method: "HEAD" });
-    expect(head.status).toBe(200);
-    expect(await head.text()).toBe("");
+    expect((await request("/missing/index.txt?_rsc=cache-key")).status).toBe(
+      404,
+    );
   });
 
   test("supports HEAD and matching ETag with no response body", async () => {
@@ -76,11 +103,13 @@ describe("R2 static Worker", () => {
     expect(head.status).toBe(200);
     expect(await head.text()).toBe("");
     expect(head.headers.get("ETag")).toBe(object.httpEtag);
+    expect(head.headers.get("X-Robots-Tag")).toBe("noindex");
     const cached = await request("/", {
       headers: { "If-None-Match": object.httpEtag },
     });
     expect(cached.status).toBe(304);
     expect(await cached.text()).toBe("");
+    expect(cached.headers.get("X-Robots-Tag")).toBe("noindex");
     expect(
       (await request("/", { headers: { "If-None-Match": '"stale"' } })).status,
     ).toBe(200);

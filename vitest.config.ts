@@ -8,6 +8,8 @@ export default defineConfig({
       include: [
         "lib/**/*.ts",
         "app/dashboard.tsx",
+        "app/measurement-page.tsx",
+        "app/history/**/*.tsx",
         "app/site-header.tsx",
         "app/data-sources.tsx",
         "app/settings/**/*.tsx",

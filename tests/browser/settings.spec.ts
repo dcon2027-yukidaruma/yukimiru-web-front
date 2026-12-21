@@ -36,10 +36,10 @@ test("settings has its own route and retains separate measured and demo values",
   await expect(measured.getByLabel(distance)).toBeEmpty();
   await expect(demo.getByLabel(distance)).toHaveValue("80");
   await page.getByRole("link", { name: "概要", exact: true }).click();
-  await expect(page).toHaveURL(/\/#main$/);
+  await expect(page).toHaveURL(/\/$/);
 });
 
-test("settings anchors and five mobile destinations work in dark mode", async ({
+test("settings anchors and three mobile destinations work in dark mode", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -58,7 +58,7 @@ test("settings anchors and five mobile destinations work in dark mode", async ({
     "https://creativecommons.org/licenses/by/4.0/",
   );
   const navigation = page.getByRole("navigation", { name: "サイト内の移動" });
-  await expect(navigation.getByRole("link")).toHaveCount(5);
+  await expect(navigation.getByRole("link")).toHaveCount(3);
   for (const link of await navigation.getByRole("link").all()) {
     const bounds = await link.boundingBox();
     expect(bounds).not.toBeNull();
@@ -73,7 +73,7 @@ test("settings anchors and five mobile destinations work in dark mode", async ({
   ).toHaveAttribute("aria-current", "page");
 });
 
-test("returning to a dashboard section waits for its asynchronously loaded heading", async ({
+test("navigates to the standalone history page from settings", async ({
   page,
 }) => {
   await page.route("**/api/v1/dashboard?*", async (route) => {
@@ -82,9 +82,11 @@ test("returning to a dashboard section waits for its asynchronously loaded headi
   });
   await page.goto("/settings/");
   await page.getByRole("link", { name: "履歴", exact: true }).click();
-  await expect(page).toHaveURL(/\/#history-heading$/);
+  await expect(page).toHaveURL(/\/history\/$/);
   await expect(
     page.getByRole("link", { name: "履歴", exact: true }),
-  ).toHaveAttribute("aria-current", "location");
-  await expect(page.locator("#history-heading")).toBeInViewport();
+  ).toHaveAttribute("aria-current", "page");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "計測の履歴" }),
+  ).toBeVisible();
 });

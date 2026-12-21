@@ -56,7 +56,7 @@ test.beforeEach(async ({ page }, testInfo) => {
   }
 });
 
-test("loads simulation data, displays origin, calibration, uncertainty and chart history", async ({
+test("loads simulation data, displays origin, calibration, uncertainty and readings", async ({
   page,
   request,
 }, testInfo) => {
@@ -113,23 +113,30 @@ test("loads simulation data, displays origin, calibration, uncertainty and chart
   await expect(days.nth(1)).toHaveAttribute("aria-pressed", "true");
   await days.last().click();
   await expect(days.last()).toHaveAttribute("aria-pressed", "true");
-  await expect(page.locator(".candidate-detail")).toContainText("選択日");
-  await page.getByRole("link", { name: "計測値", exact: true }).click();
+  await expect(page.locator(".candidate-detail")).not.toContainText("選択日");
+  const navigation = page.getByRole("navigation", { name: "サイト内の移動" });
+  await expect(navigation.getByRole("link")).toHaveCount(3);
   await expect(
-    page.getByRole("link", { name: "計測値", exact: true }),
-  ).toHaveAttribute("aria-current", "location");
+    navigation.getByRole("link", { name: "概要", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
+  await expect(
+    navigation.getByRole("link", { name: "履歴", exact: true }),
+  ).toHaveAttribute("href", "/history/");
   await expect(page.getByText("未校正", { exact: true }).first()).toBeVisible();
   await expect(page.getByText("counts", { exact: true }).first()).toBeVisible();
-  await expect(page.getByRole("img", { name: /計測値グラフ/ })).toBeVisible();
-  await page.getByText(/記録の一覧を見る/).click();
-  await expect(page.getByRole("table")).toBeVisible();
+  const sensors = page.locator(".sensor-grid");
   await expect(
-    page.getByRole("columnheader", { name: "計測日時", exact: true }),
+    sensors.getByRole("heading", { name: "気温・湿度" }),
   ).toBeVisible();
+  await expect(
+    sensors.getByText(/^(AM2302|DS18B20|HC-SR04|HX711|SEN0598|ADS1115)$/),
+  ).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "計測の履歴" })).toHaveCount(
+    0,
+  );
+  await expect(page.getByRole("table")).toHaveCount(0);
+  await expect(page.getByRole("img", { name: /計測値グラフ/ })).toHaveCount(0);
   await expect(page.getByText(/JST/)).toHaveCount(0);
-  const temp = page.getByLabel("グラフの項目");
-  await temp.selectOption("hx711_10kg:counts");
-  await expect(page.getByRole("img", { name: /ロードセル/ })).toBeVisible();
   await sourceTabs.getByRole("tab", { name: "デモ・再生" }).focus();
   await page.keyboard.press("ArrowRight");
   await expect(sourceTabs.getByRole("tab", { name: "実測" })).toBeFocused();
@@ -142,10 +149,14 @@ test("loads simulation data, displays origin, calibration, uncertainty and chart
   await expect(
     page.getByText("新しい計測がないため、判定できません。"),
   ).toBeVisible();
-  await expect(page.getByText("表示できる履歴がありません。")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "計測の履歴" })).toHaveCount(
+    0,
+  );
   await page.getByRole("tab", { name: "デモ・再生" }).click();
   await waitForDashboard(page);
-  await expect(page.getByRole("img").first()).toBeVisible();
+  await expect(
+    page.locator(".sensor-grid").getByRole("heading", { name: "気温・湿度" }),
+  ).toBeVisible();
 });
 
 test("shows refresh failure without silently losing previous values, then recovers", async ({
@@ -251,12 +262,15 @@ test("rejects malformed data and recovers with source-specific data", async ({
     await expect(page.getByText("候補日の情報がありません。")).toBeVisible();
     await expect(page.getByText("CRC error")).toBeVisible();
     await expect(page.getByText("未接続")).toBeVisible();
-    await page.getByLabel("グラフの項目").selectOption("ds18b20:temperature_c");
-    await expect(page.getByText("表示できる履歴がありません。")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "計測の履歴" })).toHaveCount(
+      0,
+    );
   } else {
     await notifyRefresh(page);
     await waitForDashboard(page);
-    await expect(page.getByRole("img").first()).toBeVisible();
+    await expect(
+      page.locator(".sensor-grid").getByRole("heading", { name: "気温・湿度" }),
+    ).toBeVisible();
   }
 });
 
@@ -341,7 +355,7 @@ async function openDepthSettings(page: Page, source: Source = "simulation") {
 
 async function returnToDashboard(page: Page, source: Source = "simulation") {
   await page.getByRole("link", { name: "概要", exact: true }).click();
-  await expect(page).toHaveURL(/\/(?:#main)?$/);
+  await expect(page).toHaveURL(/\/$/);
   const tab = page.getByRole("tab", { name: sourceTab(source) });
   if ((await tab.getAttribute("aria-selected")) !== "true") await tab.click();
   await waitForDashboard(page);

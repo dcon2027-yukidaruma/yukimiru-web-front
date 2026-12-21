@@ -89,7 +89,7 @@ test("calculated snow and camera controls without sensor placement or inline set
   expect(screen.queryByLabelText("無積雪時の基準距離（cm）")).toBeNull();
   expect(
     screen.getByRole("link", { name: "積雪深の設定" }).getAttribute("href"),
-  ).toBe("/settings/");
+  ).toMatch(/^\/settings\/?$/);
   await waitFor(() => expect(fake.view).toHaveBeenCalledWith(40));
   const next = {
     ...fixture,

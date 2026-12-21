@@ -60,16 +60,21 @@ const worker = {
     )
       return new Response("Invalid path", { status: 400 });
     const key =
-      path === "/"
-        ? "index.html"
-        : path === "/settings" || path === "/settings/"
-          ? "settings.html"
+      path === "/settings" || path === "/history"
+        ? `${path.slice(1)}/index.html`
+        : path.endsWith("/")
+          ? `${path.slice(1)}index.html`
           : path.slice(1);
     const prefix = key.startsWith("_next/static/") ? "assets" : env.RELEASE;
     const object = await env.ASSETS.get(`${prefix}/${key}`);
     if (!object) return new Response("Not found", { status: 404 });
     const headers = new Headers();
     object.writeHttpMetadata(headers);
+    // Next's static App Router requests Flight payloads and prefetch segments
+    // as .txt objects. They must be served as text, not as the page HTML.
+    if (key.endsWith(".txt"))
+      headers.set("Content-Type", "text/plain; charset=utf-8");
+    if (key.endsWith(".html")) headers.set("X-Robots-Tag", "noindex");
     headers.set("ETag", object.httpEtag);
     headers.set("X-Content-Type-Options", "nosniff");
     headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
