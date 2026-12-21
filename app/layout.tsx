@@ -13,6 +13,7 @@ import "@openameba/spindle-ui/TextLink/TextLink.css";
 import "@openameba/spindle-ui/InlineNotification/InlineNotification.css";
 import "./globals.css";
 import { MeasurementSourceProvider } from "./measurement-page";
+import { TutorialProvider } from "./first-visit-tour";
 
 export const metadata: Metadata = {
   title: "ユキミル | 屋根雪モニター",
@@ -55,7 +56,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="ja">
       <body>
-        <MeasurementSourceProvider>{children}</MeasurementSourceProvider>
+        <TutorialProvider>
+          <MeasurementSourceProvider>{children}</MeasurementSourceProvider>
+        </TutorialProvider>
       </body>
     </html>
   );

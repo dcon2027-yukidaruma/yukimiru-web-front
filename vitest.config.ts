@@ -11,6 +11,7 @@ export default defineConfig({
         "app/measurement-page.tsx",
         "app/history/**/*.tsx",
         "app/site-header.tsx",
+        "app/first-visit-tour.tsx",
         "app/data-sources.tsx",
         "app/settings/**/*.tsx",
         "app/weather-forecast.tsx",
