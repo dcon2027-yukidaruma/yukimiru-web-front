@@ -23,6 +23,12 @@ test("water distance sensor error is explained on the dashboard and in history",
   await page.route("**/api/v1/dashboard?*", (route) =>
     route.fulfill({ json: data }),
   );
+  await page.route("**/api/v1/history?*", (route) =>
+    route.fulfill({
+      headers: { "Access-Control-Allow-Origin": "*" },
+      json: { latest, samples: [latest], next: null },
+    }),
+  );
   await page.goto("/");
   const sensor = page.getByRole("article").filter({
     has: page.getByRole("heading", { name: "水中超音波距離", exact: true }),

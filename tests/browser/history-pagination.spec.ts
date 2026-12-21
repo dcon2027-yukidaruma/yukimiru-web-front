@@ -1,6 +1,5 @@
 import { expect, test } from "./test";
 import { fixture } from "../fixtures";
-import type { Dashboard } from "../../lib/dashboard";
 
 test("numbered history pagination supports direct navigation and fits narrow screens", async ({
   page,
@@ -9,10 +8,20 @@ test("numbered history pagination supports direct navigation and fits narrow scr
     ...fixture.latest!,
     observed_at: new Date(Date.UTC(2026, 11, 21, 0, index)).toISOString(),
   }));
-  const data: Dashboard = { ...fixture, history: samples };
-  await page.route("**/api/v1/dashboard?*", (route) =>
-    route.fulfill({ json: data }),
-  );
+  const ordered = samples.toReversed();
+  await page.route("**/api/v1/history?*", (route) => {
+    const url = new URL(route.request().url());
+    const start = Number(url.searchParams.get("cursor") ?? 0);
+    const end = start + 100;
+    return route.fulfill({
+      headers: { "Access-Control-Allow-Origin": "*" },
+      json: {
+        latest: ordered[0],
+        samples: ordered.slice(start, end),
+        next: end < ordered.length ? String(end) : null,
+      },
+    });
+  });
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/history/");
   const navigation = page.getByRole("navigation", {
