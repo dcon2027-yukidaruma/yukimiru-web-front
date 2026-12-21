@@ -47,9 +47,21 @@ test("shows a real forecast separately from the selected sensor source on mobile
   const near = region.getByRole("radio", { name: "24時間" });
   const week = region.getByRole("radio", { name: "7日間" });
   const control = region.getByRole("radiogroup");
+  const title = region.getByRole("heading", { name: "降雪・除雪の見通し" });
+  const titleBlock = title.locator("..");
   await expect(near).toHaveAttribute("aria-checked", "true");
   await expect(near).toHaveCSS("min-height", "30px");
-  expect((await control.boundingBox())!.width).toBeLessThanOrEqual(200);
+  const checkHeaderLayout = async () => {
+    const bounds = (await control.boundingBox())!;
+    const titleBounds = (await titleBlock.boundingBox())!;
+    expect(bounds.width).toBeLessThanOrEqual(200);
+    expect(bounds.x).toBeGreaterThanOrEqual(titleBounds.x + titleBounds.width);
+    expect(bounds.y + bounds.height / 2).toBeCloseTo(
+      titleBounds.y + titleBounds.height / 2,
+      0,
+    );
+  };
+  await checkHeaderLayout();
   await expect(
     region.getByText("12/21 09:00〜12/22 09:00", { exact: true }),
   ).toHaveCount(0);
@@ -75,7 +87,7 @@ test("shows a real forecast separately from the selected sensor source on mobile
   await expect(days.nth(2)).toContainText("― cm");
   await expect(days.nth(2)).toContainText("不明");
   await expect(days.nth(3)).toContainText("11〜14時");
-  await expect(region.getByText(/9:00 取得/)).toBeVisible();
+  await expect(region.getByText(/9:00 取得/)).toHaveCount(0);
   await expect(
     region.getByRole("heading", { name: "週間気象予報" }),
   ).toHaveCount(0);
@@ -93,7 +105,7 @@ test("shows a real forecast separately from the selected sensor source on mobile
     await expect(region.getByText(text, { exact: true })).toHaveCount(0);
   }
   await page.setViewportSize({ width: 375, height: 812 });
-  expect((await control.boundingBox())!.width).toBeLessThanOrEqual(200);
+  await checkHeaderLayout();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     375,
   );
