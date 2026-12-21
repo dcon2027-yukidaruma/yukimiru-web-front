@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { TextLink } from "@openameba/spindle-ui";
+import { Icon, TextLink } from "@openameba/spindle-ui";
 import { RoofVisual } from "./roof-visual";
 import { WeatherForecast } from "./weather-forecast";
 import { MeasurementPage, MeasurementStatus } from "./measurement-page";
@@ -168,10 +168,7 @@ function CandidateSection({
       aria-labelledby="candidate-heading"
     >
       <div className="section-heading">
-        <div>
-          <h2 id="candidate-heading">除雪候補日</h2>
-          <p>7日間の候補・試作（日付を選んで理由を確認）</p>
-        </div>
+        <h2 id="candidate-heading">除雪候補日</h2>
       </div>
       {unavailable && (
         <p className="empty">新しい計測がないため、判定できません。</p>
@@ -220,8 +217,11 @@ function CandidateSection({
         </>
       )}
       <p className="safety-notice">
-        <strong>安全性を保証するものではありません。</strong>{" "}
-        実際の雪下ろしは現地の状況と専門家の判断に従ってください。
+        <Icon.CautionFill aria-hidden="true" focusable="false" />
+        <span>
+          <strong>安全性を保証するものではありません。</strong>{" "}
+          雪下ろしの際は現地の状況を確認し、2人以上で作業し、命綱とヘルメットを使用してください。
+        </span>
       </p>
     </section>
   );
