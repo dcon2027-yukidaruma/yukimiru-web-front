@@ -169,7 +169,9 @@ export function RoofVisual({
                 </dd>
               </div>
             </dl>
-            <p>{loadingData ? <Skeleton width="90%" /> : depthMessage}</p>
+            {(loadingData || depthMessage) && (
+              <p>{loadingData ? <Skeleton width="90%" /> : depthMessage}</p>
+            )}
             <p>荷重センサーが未校正のため、除雪の必要性は判定できません。</p>
           </div>
           <div className="roof-actual-status">

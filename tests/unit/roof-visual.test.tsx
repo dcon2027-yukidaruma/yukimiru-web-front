@@ -84,6 +84,9 @@ test("calculated snow and camera controls without sensor placement or inline set
     screen.getByRole("heading", { name: "再生データからの判断" }),
   ).toBeTruthy();
   expect(screen.getAllByText("40 cm")).toHaveLength(1);
+  expect(
+    container.querySelectorAll(".roof-actual-status:first-child p"),
+  ).toHaveLength(1);
   expect(screen.getByText("判定不可")).toBeTruthy();
   expect(screen.queryByLabelText("仮の積雪深")).toBeNull();
   expect(screen.queryByRole("button", { name: /センサー配置/ })).toBeNull();
@@ -191,6 +194,7 @@ test("stored calibration is source-specific and depth reflects new observations 
     });
   });
   expect(screen.getAllByText("計測待ち")).toHaveLength(1);
+  expect(screen.getByText("設定後の計測から反映します。")).toBeTruthy();
   expect(fake.view).toHaveBeenLastCalledWith(null);
   const observation = {
     ...fixture,
