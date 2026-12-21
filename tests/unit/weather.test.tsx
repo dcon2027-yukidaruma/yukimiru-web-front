@@ -1,4 +1,12 @@
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { SnowOutlook } from "../../app/weather-forecast";
 import {
@@ -7,8 +15,13 @@ import {
   formatForecastPeriod,
   snowOutlook,
   parseWeather,
+  type OutlookRange,
 } from "../../lib/weather";
-import { unavailableWeather, weatherFixture } from "../weather-fixture";
+import {
+  delayedSnowWeather,
+  unavailableWeather,
+  weatherFixture,
+} from "../weather-fixture";
 
 const fixtureTime = Date.parse(weatherFixture.fetched_at!);
 
@@ -24,6 +37,11 @@ afterEach(() => {
 });
 
 const response = (value: unknown) => new Response(JSON.stringify(value));
+
+function TestOutlook() {
+  const [range, setRange] = useState<OutlookRange>("24h");
+  return <SnowOutlook range={range} onRangeChange={setRange} />;
+}
 
 describe("weather contract", () => {
   test("validates actual, missing and zero values and continuous hourly forecasts", () => {
@@ -146,26 +164,39 @@ describe("weather contract", () => {
 });
 
 describe("weather shelf", () => {
-  test("shows snowfall totals, when it starts and weather-based removal windows", async () => {
+  test("switches between 24 hours and seven days without exposing both charts", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response(weatherFixture)));
-    const { container } = render(<SnowOutlook />);
+    const { container } = render(<TestOutlook />);
     expect(
       screen.getByText("降雪・除雪の見通しを読み込んでいます…"),
     ).toBeTruthy();
     expect(container.querySelector(".skeleton")).toBeTruthy();
-    const daily = await screen.findByRole("list", {
-      name: "日別の降雪と除雪候補",
+    const chart = await screen.findByRole("list", {
+      name: "3時間ごとの予想降雪量",
     });
-    const rows = within(daily).getAllByRole("listitem");
-    expect(rows).toHaveLength(7);
-    const bars = within(
-      screen.getByRole("list", { name: "3時間ごとの予想降雪量" }),
-    ).getAllByRole("listitem");
+    const bars = within(chart).getAllByRole("listitem");
     expect(bars).toHaveLength(8);
     expect(bars[0].getAttribute("aria-label")).toContain("09:00〜12:00 3.6 cm");
     expect(screen.getByText("12/21 09:00〜12:00")).toBeTruthy();
     expect(screen.getByText("12/21 12:00〜15:00")).toBeTruthy();
-    expect(screen.getByText(/瞬間風速 最大 3.6/)).toBeTruthy();
+    expect(
+      screen
+        .getByRole("radio", { name: "24時間" })
+        .getAttribute("aria-checked"),
+    ).toBe("true");
+    expect(
+      screen.queryByRole("list", { name: "日別の降雪と除雪候補" }),
+    ).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: "7日間" }));
+    const days = screen.getByRole("list", { name: "日別の降雪と除雪候補" });
+    const rows = within(days).getAllByRole("listitem");
+    expect(rows).toHaveLength(7);
+    expect(
+      screen.queryByRole("list", { name: "3時間ごとの予想降雪量" }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("radio", { name: "7日間" }).getAttribute("aria-checked"),
+    ).toBe("true");
     expect(within(rows[0]).getByText("32.4 cm")).toBeTruthy();
     expect(within(rows[0]).getByText("候補あり")).toBeTruthy();
     expect(within(rows[1]).getByText("09〜15時")).toBeTruthy();
@@ -173,18 +204,27 @@ describe("weather shelf", () => {
     expect(within(rows[2]).getByText("不明")).toBeTruthy();
     expect(within(rows[3]).getByText("11〜14時")).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "週間気象予報" })).toBeNull();
+    expect(
+      screen.queryByRole("link", { name: "降雪・除雪の見通しの出典" }),
+    ).toBeNull();
+    expect(screen.queryByText("候補の条件")).toBeNull();
+    expect(
+      screen.queryByText("現在の時間帯を含む、新たに降る雪の量です。"),
+    ).toBeNull();
+    expect(
+      screen.queryByText(
+        "天候から選んだ目安です。作業の可否は現地で確認してください。",
+      ),
+    ).toBeNull();
+    expect(screen.queryByText("次の候補（気象条件）")).toBeNull();
     expect(container.querySelector(".skeleton")).toBeNull();
     expect(screen.getByText("新潟県長岡市周辺")).toBeTruthy();
-    expect(
-      screen
-        .getByRole("link", { name: "降雪・除雪の見通しの出典" })
-        .getAttribute("href"),
-    ).toMatch(/^\/settings\/?#data-sources$/);
     expect(screen.getByText(/9:00 取得/)).toBeTruthy();
     expect(screen.getByText(/安全性を保証/)).toBeTruthy();
   });
 
-  test("does not recommend periods with missing data, snow, rain, wind or old forecasts", () => {
+  test("only recommends post-snowfall periods with known calm conditions", () => {
+    const snow = weatherFixture.hours![2];
     const dry = {
       ...weatherFixture.hours![3],
       weather_code: 3,
@@ -192,54 +232,65 @@ describe("weather shelf", () => {
       precipitation_probability_percent: 20,
       wind_gust_m_s: 4.9,
     };
-    const hours = [
-      dry,
-      {
-        ...weatherFixture.hours![4],
-        ...{
-          weather_code: 61,
-          snowfall_cm: 0,
-          precipitation_probability_percent: 10,
-          wind_gust_m_s: 3,
-        },
-      },
-      { ...weatherFixture.hours![5], snowfall_cm: null },
-    ];
+    const rain = {
+      ...weatherFixture.hours![4],
+      weather_code: 61,
+      snowfall_cm: 0,
+      precipitation_probability_percent: 10,
+      wind_gust_m_s: 3,
+    };
+    const missing = { ...weatherFixture.hours![5], snowfall_cm: null };
     const nearOnly = { ...weatherFixture, later_hours: [] };
-    const result = snowOutlook({ ...nearOnly, hours }, fixtureTime);
+    const result = snowOutlook(
+      { ...nearOnly, hours: [snow, dry, rain, missing] },
+      fixtureTime,
+      "24h",
+    );
     expect(result.windows).toHaveLength(1);
+    expect(result.windows[0].start).toBe(result.nextSnow?.end);
     expect(result.windows[0].end - result.windows[0].start).toBe(3_600_000);
     expect(result.total?.snowfall).toBeNull();
     expect(result.incomplete).toBe(true);
     expect(
       snowOutlook(
-        { ...nearOnly, hours: [{ ...dry, wind_gust_m_s: 5 }] },
+        { ...nearOnly, hours: [snow, { ...dry, wind_gust_m_s: 5 }] },
         fixtureTime,
+        "24h",
       ).windows,
     ).toHaveLength(0);
     expect(
       snowOutlook(
         {
           ...nearOnly,
-          hours: [{ ...dry, precipitation_probability_percent: 21 }],
+          hours: [snow, { ...dry, precipitation_probability_percent: 21 }],
         },
         fixtureTime,
+        "24h",
       ).windows,
     ).toHaveLength(0);
-    expect(
-      snowOutlook({ ...weatherFixture, status: "stale" }, fixtureTime).windows,
-    ).toHaveLength(0);
-    expect(
-      snowOutlook(
-        { ...weatherFixture, status: "stale" },
-        fixtureTime,
-      ).days.every((day) => !day.candidate),
-    ).toBe(true);
-    expect(
-      snowOutlook(weatherFixture, Date.parse("2026-12-21T12:30:00+09:00"))
-        .windows[0].start,
-    ).toBe(Date.parse("2026-12-21T13:00:00+09:00"));
-    expect(snowOutlook(nearOnly, fixtureTime).days[1].status).toBe("日別候補");
+    const stale = snowOutlook(
+      { ...weatherFixture, status: "stale" },
+      fixtureTime,
+      "7d",
+    );
+    expect(stale.windows).toHaveLength(0);
+    expect(stale.days.every((day) => !day.candidate)).toBe(true);
+    expect(snowOutlook(nearOnly, fixtureTime, "7d").days[1].status).toBe(
+      "日別候補",
+    );
+  });
+
+  test("rejects even calm periods before the first snowfall and limits candidates to the selected range", () => {
+    const cutoff = Date.parse("2026-12-24T09:00:00+09:00");
+    const near = snowOutlook(delayedSnowWeather, fixtureTime, "24h");
+    expect(near.nextSnow).toBeNull();
+    expect(near.windows).toHaveLength(0);
+    const week = snowOutlook(delayedSnowWeather, fixtureTime, "7d");
+    expect(week.nextSnow?.start).toBe(cutoff);
+    expect(week.nextSnow?.end).toBe(Date.parse("2026-12-24T11:00:00+09:00"));
+    expect(week.windows[0].start).toBe(week.nextSnow?.end);
+    expect(week.days.slice(0, 3).every((day) => !day.candidate)).toBe(true);
+    expect(week.days[3].windows[0].start).toBe(week.nextSnow?.end);
   });
 
   test("automatically refreshes a fresh forecast after 30 minutes", async () => {
@@ -250,19 +301,19 @@ describe("weather shelf", () => {
       .mockResolvedValueOnce(response(weatherFixture))
       .mockResolvedValueOnce(response(stale));
     vi.stubGlobal("fetch", mock);
-    render(<SnowOutlook />);
+    render(<TestOutlook />);
     await act(async () => {});
     expect(
       within(
-        screen.getByRole("list", { name: "日別の降雪と除雪候補" }),
+        screen.getByRole("list", { name: "3時間ごとの予想降雪量" }),
       ).getAllByRole("listitem"),
-    ).toHaveLength(7);
+    ).toHaveLength(8);
     await act(async () => vi.advanceTimersByTimeAsync(1_799_999));
     expect(mock).toHaveBeenCalledTimes(1);
     await act(async () => vi.advanceTimersByTimeAsync(1));
     expect(mock).toHaveBeenCalledTimes(2);
     expect(screen.getByText("前回取得した予報")).toBeTruthy();
-    expect(screen.queryByRole("list", { name: "除雪候補の時間帯" })).toBeNull();
+    expect(screen.getByText("更新待ち")).toBeTruthy();
   });
 
   test("retries unavailable results or network failures and recovers", async () => {
@@ -274,7 +325,7 @@ describe("weather shelf", () => {
       .mockResolvedValueOnce(response({ ...weatherFixture, status: "stale" }))
       .mockResolvedValueOnce(response(weatherFixture));
     vi.stubGlobal("fetch", mock);
-    render(<SnowOutlook />);
+    render(<TestOutlook />);
     await act(async () => {});
     expect(
       screen.getByText(/降雪予測・除雪候補を取得できませんでした/),
@@ -287,12 +338,12 @@ describe("weather shelf", () => {
     ).toBeTruthy();
     await act(async () => vi.advanceTimersByTimeAsync(60_000));
     expect(screen.getByText("前回取得した予報")).toBeTruthy();
-    expect(screen.queryByRole("list", { name: "除雪候補の時間帯" })).toBeNull();
+    expect(screen.getByText("更新待ち")).toBeTruthy();
     expect(
       within(
-        screen.getByRole("list", { name: "日別の降雪と除雪候補" }),
+        screen.getByRole("list", { name: "3時間ごとの予想降雪量" }),
       ).getAllByRole("listitem"),
-    ).toHaveLength(7);
+    ).toHaveLength(8);
     await act(async () => vi.advanceTimersByTimeAsync(60_000));
     expect(mock).toHaveBeenCalledTimes(4);
     expect(screen.queryByText("前回取得した予報")).toBeNull();
@@ -312,7 +363,7 @@ describe("weather shelf", () => {
           }),
       );
       vi.stubGlobal("fetch", mock);
-      const { unmount } = render(<SnowOutlook />);
+      const { unmount } = render(<TestOutlook />);
       const options = mock.mock.calls[0] as unknown as [URL, RequestInit];
       unmount();
       expect(options[1].signal?.aborted).toBe(true);

@@ -85,14 +85,13 @@ export type RemovalWindow = {
   start: number;
   end: number;
   date: string;
-  probability: number;
-  gust: number;
 };
 
+export type OutlookRange = "24h" | "7d";
 type DayCondition = "candidate" | "outside" | "unknown";
 
 // These are planning filters for calm weather, not limits for safe roof work.
-export const removalConditions = {
+const removalConditions = {
   startHour: 9,
   endHour: 15,
   probability: 20,
@@ -130,31 +129,71 @@ function snowPeriod(hours: WeatherHour[]): SnowPeriod {
   };
 }
 
-export function snowOutlook(forecast: WeatherForecast, now: number) {
+export function snowOutlook(
+  forecast: WeatherForecast,
+  now: number,
+  range: OutlookRange,
+) {
   const planningHours = [
     ...(forecast.hours ?? []),
     ...(forecast.later_hours ?? []),
   ].filter((hour) => Date.parse(hour.time) > now);
-  const hours = planningHours.slice(0, 24);
+  const hours = range === "24h" ? planningHours.slice(0, 24) : planningHours;
+  const today = localDate(now);
+  const forecastDays =
+    range === "7d" ? forecast.days.filter((day) => day.date >= today) : [];
   const periods: SnowPeriod[] = [];
-  for (let index = 0; index < hours.length; index += 3) {
-    periods.push(snowPeriod(hours.slice(index, index + 3)));
+  if (range === "24h") {
+    for (let index = 0; index < hours.length; index += 3) {
+      periods.push(snowPeriod(hours.slice(index, index + 3)));
+    }
   }
-  const firstSnowIndex = planningHours.findIndex(
-    (hour) => (hour.snowfall_cm ?? 0) > 0,
-  );
+  const firstSnowIndex = hours.findIndex((hour) => (hour.snowfall_cm ?? 0) > 0);
   let nextSnow: SnowPeriod | null = null;
   if (firstSnowIndex >= 0) {
     let end = firstSnowIndex + 1;
-    while (
-      end < planningHours.length &&
-      (planningHours[end].snowfall_cm ?? 0) > 0
-    )
-      end++;
-    nextSnow = snowPeriod(planningHours.slice(firstSnowIndex, end));
+    while (end < hours.length && (hours[end].snowfall_cm ?? 0) > 0) end++;
+    nextSnow = snowPeriod(hours.slice(firstSnowIndex, end));
   }
+  // Daily-only responses cannot identify the hour when snow stops. A later day
+  // may still be a planning candidate after the first day with forecast snow.
+  const lastHourlyEnd = hours.at(-1)?.time;
+  const nextSnowDay = nextSnow
+    ? undefined
+    : forecastDays.find(
+        (day) =>
+          (day.snowfall_cm ?? 0) > 0 &&
+          (!lastHourlyEnd ||
+            (day.date > today &&
+              Date.parse(`${day.date}T23:00:00+09:00`) >
+                Date.parse(lastHourlyEnd))),
+      );
+  const snowEnd =
+    nextSnow?.end ??
+    (nextSnowDay
+      ? Date.parse(`${nextSnowDay.date}T00:00:00+09:00`) + 24 * hourMs
+      : null);
+  const continues =
+    nextSnow !== null &&
+    planningHours.some(
+      (hour) =>
+        Date.parse(hour.time) === nextSnow.end + hourMs &&
+        (hour.snowfall_cm ?? 0) > 0,
+    );
+  const missingSnowBeforeForecast = (
+    firstSnowIndex < 0 ? hours : hours.slice(0, firstSnowIndex)
+  ).some((hour) => hour.snowfall_cm === null);
+  const missingDailyForecast =
+    !nextSnow &&
+    forecastDays.some(
+      (day) =>
+        (!nextSnowDay || day.date < nextSnowDay.date) &&
+        day.snowfall_cm === null &&
+        (!lastHourlyEnd ||
+          Date.parse(`${day.date}T23:00:00+09:00`) > Date.parse(lastHourlyEnd)),
+    );
   const windows: RemovalWindow[] = [];
-  for (const hour of planningHours) {
+  for (const hour of hours) {
     const end = Date.parse(hour.time);
     const start = end - hourMs;
     const localHour = new Date(start + 9 * hourMs).getUTCHours();
@@ -162,6 +201,8 @@ export function snowOutlook(forecast: WeatherForecast, now: number) {
     const gust = hour.wind_gust_m_s;
     if (
       forecast.status !== "fresh" ||
+      snowEnd === null ||
+      start < snowEnd ||
       start < now ||
       localHour < removalConditions.startHour ||
       localHour >= removalConditions.endHour ||
@@ -174,80 +215,84 @@ export function snowOutlook(forecast: WeatherForecast, now: number) {
     const previous = windows.at(-1);
     if (previous?.end === start) {
       previous.end = end;
-      previous.probability = Math.max(previous.probability, probability);
-      previous.gust = Math.max(previous.gust, gust);
     } else {
-      windows.push({ start, end, date: localDate(start), probability, gust });
+      windows.push({ start, end, date: localDate(start) });
     }
   }
-  const today = localDate(now);
-  const days = forecast.days
-    .filter((day) => day.date >= today)
-    .map((day) => {
-      const condition = calmWeather(
-        day.weather_code,
-        day.snowfall_cm,
-        day.precipitation_probability_percent,
-        day.wind_gust_max_m_s,
-      );
-      const dayWindows = windows.filter((window) => window.date === day.date);
-      const daylightStart = Date.parse(
-        `${day.date}T${String(removalConditions.startHour).padStart(2, "0")}:00:00+09:00`,
-      );
-      const daylightEnd = Date.parse(
-        `${day.date}T${removalConditions.endHour}:00:00+09:00`,
-      );
-      const remainingStart = Math.max(
-        daylightStart,
-        Math.ceil(now / hourMs) * hourMs,
-      );
-      const daylightHours = planningHours.filter((hour) => {
-        const end = Date.parse(hour.time);
-        return end > remainingStart && end <= daylightEnd;
-      });
-      const hasHourlyDaylight =
-        daylightHours.length ===
-        Math.max(0, (daylightEnd - remainingStart) / hourMs);
-      const hourlyMissing = daylightHours.some(
-        (hour) =>
-          calmWeather(
-            hour.weather_code,
-            hour.snowfall_cm,
-            hour.precipitation_probability_percent,
-            hour.wind_gust_m_s,
-          ) === "unknown",
-      );
-      const candidate =
-        forecast.status === "fresh" &&
-        (dayWindows.length > 0 ||
-          (!hasHourlyDaylight &&
-            day.date > today &&
-            condition === "candidate"));
-      const status =
-        forecast.status !== "fresh"
-          ? "更新待ち"
-          : candidate
-            ? dayWindows.length
-              ? "候補あり"
-              : "日別候補"
-            : hasHourlyDaylight
-              ? hourlyMissing
-                ? "不明"
-                : "候補なし"
-              : condition === "unknown"
-                ? "不明"
-                : "要確認";
-      return { ...day, windows: dayWindows, candidate, status };
+  const days = forecastDays.map((day) => {
+    const condition = calmWeather(
+      day.weather_code,
+      day.snowfall_cm,
+      day.precipitation_probability_percent,
+      day.wind_gust_max_m_s,
+    );
+    const dayWindows = windows.filter((window) => window.date === day.date);
+    const daylightStart = Date.parse(
+      `${day.date}T${String(removalConditions.startHour).padStart(2, "0")}:00:00+09:00`,
+    );
+    const daylightEnd = Date.parse(
+      `${day.date}T${removalConditions.endHour}:00:00+09:00`,
+    );
+    const remainingStart = Math.max(
+      daylightStart,
+      Math.ceil(now / hourMs) * hourMs,
+    );
+    const daylightHours = hours.filter((hour) => {
+      const end = Date.parse(hour.time);
+      return end > remainingStart && end <= daylightEnd;
     });
+    const hasHourlyDaylight =
+      daylightHours.length ===
+      Math.max(0, (daylightEnd - remainingStart) / hourMs);
+    const hourlyMissing = daylightHours.some(
+      (hour) =>
+        calmWeather(
+          hour.weather_code,
+          hour.snowfall_cm,
+          hour.precipitation_probability_percent,
+          hour.wind_gust_m_s,
+        ) === "unknown",
+    );
+    const candidate =
+      forecast.status === "fresh" &&
+      (dayWindows.length > 0 ||
+        (!hasHourlyDaylight &&
+          day.date > today &&
+          snowEnd !== null &&
+          daylightStart >= snowEnd &&
+          condition === "candidate"));
+    const status =
+      forecast.status !== "fresh"
+        ? "更新待ち"
+        : candidate
+          ? dayWindows.length
+            ? "候補あり"
+            : "日別候補"
+          : hasHourlyDaylight
+            ? hourlyMissing
+              ? "不明"
+              : "候補なし"
+            : condition === "unknown"
+              ? "不明"
+              : "要確認";
+    return { ...day, windows: dayWindows, candidate, status };
+  });
   return {
     total: hours.length ? snowPeriod(hours) : null,
+    dailyTotal:
+      forecastDays.length &&
+      forecastDays.every((day) => day.snowfall_cm !== null)
+        ? forecastDays.reduce((sum, day) => sum + (day.snowfall_cm ?? 0), 0)
+        : null,
     periods,
     nextSnow,
+    nextSnowDay,
+    continues,
     incomplete: hours.some((hour) => hour.snowfall_cm === null),
-    snowUncertain: (firstSnowIndex < 0
-      ? planningHours
-      : planningHours.slice(0, firstSnowIndex)
-    ).some((hour) => hour.snowfall_cm === null),
+    snowUncertain:
+      missingSnowBeforeForecast ||
+      missingDailyForecast ||
+      (hours.length === 0 && forecastDays.length === 0),
     windows,
     days,
     nextDay: days.find((day) => day.candidate && !day.windows.length),

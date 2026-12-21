@@ -1,10 +1,12 @@
 "use client";
 
+import { useState } from "react";
 import { RoofVisual } from "./roof-visual";
 import { SnowOutlook } from "./weather-forecast";
 import { MeasurementPage, MeasurementStatus } from "./measurement-page";
 import { Skeleton } from "./skeleton";
 import { useDashboard } from "../lib/use-dashboard";
+import type { OutlookRange } from "../lib/weather";
 import {
   type Dashboard,
   type Source,
@@ -18,10 +20,30 @@ import {
 } from "../lib/dashboard";
 
 export function DashboardPage() {
-  return <MeasurementPage page="dashboard" Content={DashboardContent} />;
+  const [range, setRange] = useState<OutlookRange>("24h");
+  return (
+    <MeasurementPage
+      page="dashboard"
+      renderContent={(source) => (
+        <DashboardContent
+          source={source}
+          range={range}
+          onRangeChange={setRange}
+        />
+      )}
+    />
+  );
 }
 
-function DashboardContent({ source }: { source: Source }) {
+function DashboardContent({
+  source,
+  range,
+  onRangeChange,
+}: {
+  source: Source;
+  range: OutlookRange;
+  onRangeChange: (range: OutlookRange) => void;
+}) {
   const { data, error } = useDashboard(source);
   const loading = !data && !error;
   return (
@@ -48,7 +70,7 @@ function DashboardContent({ source }: { source: Source }) {
       {(data || loading) && (
         <SnapshotFeature data={data} disconnected={error} />
       )}
-      <SnowOutlook />
+      <SnowOutlook range={range} onRangeChange={onRangeChange} />
       {(data || loading) && (
         <section className="section" aria-labelledby="sensors-heading">
           <div className="section-heading">

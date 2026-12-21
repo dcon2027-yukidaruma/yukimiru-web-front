@@ -28,7 +28,12 @@ import styles from "./history.module.css";
 const pageSize = 25;
 
 export function HistoryPage() {
-  return <MeasurementPage page="history" Content={HistoryContent} />;
+  return (
+    <MeasurementPage
+      page="history"
+      renderContent={(source) => <HistoryContent source={source} />}
+    />
+  );
 }
 
 function HistoryContent({ source }: { source: Source }) {

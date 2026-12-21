@@ -9,68 +9,69 @@
   font-variant-numeric: tabular-nums;
 }
 
-.overview {
-  display: grid;
-  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
-  gap: 24px;
-  align-items: start;
-}
-
-.overview h3,
-.daily h3 {
-  font-size: 16px;
-  font-weight: bold;
-  margin: 0 0 10px;
-}
-
-.snowfall {
-  min-width: 0;
-}
-
-.snowSummary {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  align-items: start;
-  gap: 12px;
+.rangeControl {
+  max-width: 280px;
   margin-bottom: 16px;
+}
+
+.summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1.3fr);
+  gap: 0;
+  align-items: start;
+  margin: 0 0 16px;
   font-variant-numeric: tabular-nums;
 }
 
-.label,
+.summary > div {
+  min-width: 0;
+  padding: 0 16px;
+  border-left: 1px solid var(--line);
+}
+
+.summary > div:first-child {
+  border-left: 0;
+  padding-left: 0;
+}
+
+.summary dt,
 .chartLabel,
-.caption {
+.period {
   font-size: 12px;
   color: var(--muted);
   line-height: 1.5;
 }
 
+.summary dt {
+  margin-bottom: 4px;
+}
+
 .total {
-  font-size: 32px;
+  font-size: 28px;
   font-weight: bold;
   line-height: 1.35;
   color: light-dark(#1a6398, #a5d4fa);
 }
 
 .total span {
-  font-size: 15px;
+  font-size: 14px;
   font-weight: normal;
   color: var(--muted);
 }
 
-.nextSnow {
-  padding-left: 12px;
-  border-left: 1px solid var(--line);
-}
-
-.nextTime {
+.dateValue,
+.candidateValue {
+  font-size: 17px;
   font-weight: bold;
-  font-size: 15px;
-  margin-top: 4px;
   overflow-wrap: anywhere;
-  line-height: 1.5;
+  line-height: 1.45;
 }
 
-.nextAmount {
+.candidateValue {
+  color: var(--accent-ink);
+}
+
+.snowAmount {
   font-size: 15px;
   font-weight: bold;
   color: light-dark(#1a6398, #a5d4fa);
@@ -120,6 +121,7 @@
 
 .hourTrack .snowBar {
   width: 64%;
+  max-width: 40px;
 }
 
 .chartDate {
@@ -138,83 +140,6 @@
     transparent 0 4px,
     var(--line) 4px 5px
   );
-}
-
-.removal {
-  min-width: 0;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 14px 16px;
-}
-
-.windows {
-  list-style: none;
-  padding: 0;
-  margin: 0 0 10px;
-}
-
-.windows li,
-.dayCandidate {
-  border-left: 3px solid var(--accent);
-  padding: 4px 0 4px 12px;
-}
-
-.windows li + li {
-  margin-top: 10px;
-}
-
-.dayCandidate {
-  margin-bottom: 10px;
-}
-
-.candidateLabel {
-  color: var(--accent-ink);
-  font-weight: bold;
-  font-size: 12px;
-}
-
-.windowTime {
-  font-size: 20px;
-  font-weight: bold;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.45;
-  overflow-wrap: anywhere;
-}
-
-.windowReason {
-  color: var(--muted);
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.5;
-  margin: 4px 0;
-}
-
-.noCandidate {
-  color: var(--text);
-  margin: 8px 0 10px;
-  font-size: 16px;
-  font-weight: bold;
-}
-
-.criteria {
-  margin-top: 8px;
-  border-top: 1px solid var(--line);
-  padding-top: 8px;
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.criteria summary {
-  cursor: pointer;
-  color: var(--text);
-}
-
-.criteria p {
-  margin-top: 4px;
-}
-
-.daily {
-  margin-top: 24px;
 }
 
 .dailyHeader,
@@ -284,7 +209,7 @@
   white-space: nowrap;
 }
 
-.dayStatus.candidateLabel {
+.dayStatus.candidateValue {
   color: var(--accent-ink);
   font-weight: bold;
 }
@@ -295,9 +220,29 @@
 }
 
 @media (max-width: 700px) {
-  .overview {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 18px;
+  .rangeControl {
+    max-width: none;
+  }
+
+  .summary {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    row-gap: 12px;
+  }
+
+  .summary > div {
+    padding-inline: 12px;
+  }
+
+  .summary > div:last-child {
+    grid-column: 1 / -1;
+    border-left: 0;
+    border-top: 1px solid var(--line);
+    padding: 10px 0 0;
+  }
+
+  .dateValue,
+  .candidateValue {
+    font-size: 15px;
   }
 
   .dailyHeader,
@@ -317,18 +262,6 @@
 
   .dailyList li {
     font-size: 13px;
-  }
-
-  .removal {
-    padding: 12px 14px;
-  }
-
-  .windowTime {
-    font-size: 18px;
-  }
-
-  .total {
-    font-size: 28px;
   }
 
   .chartAmount {

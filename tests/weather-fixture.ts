@@ -86,3 +86,32 @@ export const unavailableWeather: WeatherForecast = {
   later_hours: [],
   days: [],
 };
+
+const snowStarts = Date.parse("2026-12-24T09:00:00+09:00");
+const calmBeforeSnow = (hour: NonNullable<WeatherForecast["hours"]>[number]) =>
+  Date.parse(hour.time) <= snowStarts
+    ? {
+        ...hour,
+        weather_code: 3,
+        snowfall_cm: 0,
+        precipitation_probability_percent: 0,
+        wind_gust_m_s: 2,
+      }
+    : hour;
+
+export const delayedSnowWeather: WeatherForecast = {
+  ...weatherFixture,
+  hours: weatherFixture.hours!.map(calmBeforeSnow),
+  later_hours: weatherFixture.later_hours!.map(calmBeforeSnow),
+  days: weatherFixture.days.map((day, index) =>
+    index < 3
+      ? {
+          ...day,
+          weather_code: 3,
+          snowfall_cm: 0,
+          precipitation_probability_percent: 0,
+          wind_gust_max_m_s: 2,
+        }
+      : day,
+  ),
+};
