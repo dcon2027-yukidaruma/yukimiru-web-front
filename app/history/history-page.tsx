@@ -81,29 +81,7 @@ function HistorySkeleton() {
             </div>
           ))}
         </div>
-        <ul className={styles.summary}>
-          {Array.from({ length: 4 }, (_, index) => (
-            <li key={index}>
-              <Skeleton width="70%" height={14} />
-              <strong>
-                <Skeleton width="3em" />
-              </strong>
-            </li>
-          ))}
-        </ul>
-        <div className="chart">
-          <div className="chart-title">
-            <Skeleton width={144} />
-            <Skeleton width={32} />
-          </div>
-          <div className="chart-visual">
-            <Skeleton height="var(--chart-height)" />
-          </div>
-          <div className="time-axis">
-            <Skeleton width={120} />
-            <Skeleton width={120} />
-          </div>
-        </div>
+        <HistoryChartSkeleton />
       </section>
       <section className="section">
         <div className={`section-heading ${styles.recordsHeading}`}>
@@ -140,6 +118,36 @@ function HistorySkeleton() {
         </div>
       </section>
     </div>
+  );
+}
+
+function HistoryChartSkeleton() {
+  return (
+    <>
+      <ul className={styles.summary} aria-hidden="true">
+        {Array.from({ length: 4 }, (_, index) => (
+          <li key={index}>
+            <Skeleton width="70%" height={14} />
+            <strong>
+              <Skeleton width="3em" />
+            </strong>
+          </li>
+        ))}
+      </ul>
+      <div className="chart" aria-hidden="true">
+        <div className="chart-title">
+          <Skeleton width={144} />
+          <Skeleton width={32} />
+        </div>
+        <div className="chart-visual">
+          <Skeleton height="var(--chart-height)" />
+        </div>
+        <div className={`time-axis ${styles.skeletonTimeAxis}`}>
+          <Skeleton width={120} />
+          <Skeleton width={120} />
+        </div>
+      </div>
+    </>
   );
 }
 
@@ -259,6 +267,7 @@ export function History({
         {complete && (
           <HistoryWindowControls records={points} selection={selection} />
         )}
+        {!invalidPeriod && !error && !complete && <HistoryChartSkeleton />}
         {complete && renderChart()}
       </section>
       {data && !invalidPeriod && renderRecords()}
