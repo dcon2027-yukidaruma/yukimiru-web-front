@@ -135,8 +135,16 @@ describe("weather contract", () => {
 describe("weather shelf", () => {
   test("shows seven dates, units, source, timestamp, nulls and zero", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response(weatherFixture)));
-    render(<WeatherForecast />);
+    const { container } = render(<WeatherForecast />);
     expect(screen.getByText("気象予報を読み込んでいます…")).toBeTruthy();
+    const placeholders = container.querySelectorAll("ul[aria-hidden='true']");
+    expect(placeholders).toHaveLength(2);
+    expect(placeholders[0].children).toHaveLength(24);
+    expect(placeholders[1].children).toHaveLength(7);
+    expect(
+      container.querySelector("[class*='currentMain'] .skeleton"),
+    ).toBeTruthy();
+    expect(screen.queryByRole("list")).toBeNull();
     const dayList = await screen.findByRole("list", { name: /日別の気象予報/ });
     const days = within(dayList).getAllByRole("listitem");
     expect(
@@ -151,6 +159,7 @@ describe("weather shelf", () => {
     expect(within(hours[0]).getByText("1.2")).toBeTruthy();
     expect(within(hours[1]).getByText("―")).toBeTruthy();
     expect(days).toHaveLength(7);
+    expect(container.querySelector(".skeleton")).toBeNull();
     expect(screen.getByText("新潟県長岡市周辺")).toBeTruthy();
     expect(within(days[0]).getByText("強い雪")).toBeTruthy();
     expect(within(days[0]).getByText("32.4")).toBeTruthy();

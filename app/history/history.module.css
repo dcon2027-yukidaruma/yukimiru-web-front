@@ -34,6 +34,15 @@
 .metric {
   flex: 1 1 220px;
 }
+.skeletonFilter {
+  flex: 0 0 208px;
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.skeletonFilter.metric {
+  flex: 1 1 220px;
+}
 .selectControl {
   display: block;
   position: relative;

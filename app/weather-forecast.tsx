@@ -13,6 +13,7 @@ import {
   type WeatherForecast as Forecast,
 } from "../lib/weather";
 import styles from "./weather-forecast.module.css";
+import { LoadingStatus, Skeleton } from "./skeleton";
 
 const refreshMilliseconds = 30 * 60_000;
 const retryMilliseconds = 60_000;
@@ -164,11 +165,108 @@ export function WeatherForecast() {
           </div>
         </>
       ) : (
-        <p className="empty" role="status">
-          気象予報を読み込んでいます…
-        </p>
+        <WeatherForecastSkeleton />
       )}
     </section>
+  );
+}
+
+function WeatherForecastSkeleton() {
+  return (
+    <>
+      <LoadingStatus>気象予報を読み込んでいます…</LoadingStatus>
+      <div className={styles.subsection} aria-hidden="true">
+        <h3>現在の気象状況</h3>
+        <div className={styles.current}>
+          <div className={styles.currentMain}>
+            <Skeleton width={44} height={44} />
+            <div>
+              <p className={styles.currentCondition}>
+                <Skeleton width={56} height={14} />
+              </p>
+              <p className={styles.currentTemperature}>
+                <Skeleton width={84} height={30} />
+              </p>
+            </div>
+          </div>
+          <dl className={styles.currentMetrics}>
+            {[0, 1].map((metric) => (
+              <div key={metric}>
+                <dt>
+                  <Skeleton width={56} height={12} />
+                </dt>
+                <dd>
+                  <Skeleton width={72} height={20} />
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <p className={styles.currentNote}>
+            <Skeleton width={160} height={12} />
+          </p>
+        </div>
+      </div>
+      <div className={styles.subsection} aria-hidden="true">
+        <h3>24時間予報</h3>
+        <ForecastCardsSkeleton hourly />
+      </div>
+      <div className={styles.subsection} aria-hidden="true">
+        <h3>週間気象予報</h3>
+        <ForecastCardsSkeleton hourly={false} />
+      </div>
+    </>
+  );
+}
+
+function ForecastCardsSkeleton({ hourly }: { hourly: boolean }) {
+  return (
+    <ul
+      className={`${styles.days} ${hourly ? styles.hours : ""}`}
+      aria-hidden="true"
+    >
+      {Array.from({ length: hourly ? 24 : 7 }, (_, index) => (
+        <li key={index} className={styles.day}>
+          {hourly && (
+            <div className={styles.hourDate}>
+              <Skeleton width={40} height={12} />
+            </div>
+          )}
+          <Skeleton width={hourly ? 86 : 64} height={16} />
+          <div className={styles.icon}>
+            <Skeleton width={34} height={34} />
+          </div>
+          <p className={styles.condition}>
+            <Skeleton width={52} height={13} />
+          </p>
+          {!hourly && (
+            <dl className={styles.temperatures}>
+              {[0, 1].map((temperature) => (
+                <div key={temperature}>
+                  <dt>
+                    <Skeleton width={28} height={11} />
+                  </dt>
+                  <dd>
+                    <Skeleton width={36} height={18} />
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          )}
+          <dl className={styles.metrics}>
+            {Array.from({ length: hourly ? 4 : 3 }, (_, metric) => (
+              <div key={metric}>
+                <dt>
+                  <Skeleton width={64} height={11} />
+                </dt>
+                <dd>
+                  <Skeleton width={48} height={18} />
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </li>
+      ))}
+    </ul>
   );
 }
 

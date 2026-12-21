@@ -5,6 +5,7 @@ import { Icon } from "@openameba/spindle-ui";
 import { RoofVisual } from "./roof-visual";
 import { WeatherForecast } from "./weather-forecast";
 import { MeasurementPage, MeasurementStatus } from "./measurement-page";
+import { Skeleton } from "./skeleton";
 import { useDashboard } from "../lib/use-dashboard";
 import {
   type Dashboard,
@@ -24,6 +25,7 @@ export function DashboardPage() {
 
 function DashboardContent({ source }: { source: Source }) {
   const { data, error } = useDashboard(source);
+  const loading = !data && !error;
   return (
     <>
       <div className="page-heading">
@@ -32,29 +34,41 @@ function DashboardContent({ source }: { source: Source }) {
           <p>
             最終計測{" "}
             <strong>
-              {data?.latest ? formatTime(data.latest.observed_at) : "未取得"}
+              {loading ? (
+                <Skeleton width="12em" />
+              ) : data?.latest ? (
+                formatTime(data.latest.observed_at)
+              ) : (
+                "未取得"
+              )}
             </strong>
           </p>
         </div>
       </div>
       <MeasurementStatus data={data} error={error} />
       <RoofVisual data={data} source={source} disconnected={error} />
-      {data && <SnapshotFeature data={data} disconnected={error} />}
+      {(data || loading) && (
+        <SnapshotFeature data={data} disconnected={error} />
+      )}
       <WeatherForecast />
-      {data && (
+      {(data || loading) && (
         <>
-          <CandidateSection data={data} disconnected={error} />
+          {data ? (
+            <CandidateSection data={data} disconnected={error} />
+          ) : (
+            <CandidateSkeleton />
+          )}
           <section className="section" aria-labelledby="sensors-heading">
             <div className="section-heading">
               <div>
                 <h2 id="sensors-heading">現在の計測値</h2>
                 <p>全7系統の計測値と状態</p>
               </div>
-              {(data.stale || error) && (
+              {(data?.stale || error) && (
                 <span className="badge warning">更新なし・要確認</span>
               )}
             </div>
-            {!data.latest && (
+            {data && !data.latest && (
               <p className="empty">
                 まだ計測データがありません。Raspberry
                 Piまたはエミュレーターからデータを送信してください。
@@ -62,28 +76,42 @@ function DashboardContent({ source }: { source: Source }) {
             )}
             <div className="sensor-grid">
               {sensors.map((sensor) => {
-                const state = sensorState(data, sensor.id);
-                const reading = data.latest?.readings[sensor.id];
+                const state = data ? sensorState(data, sensor.id) : null;
+                const reading = data?.latest?.readings[sensor.id];
                 return (
                   <article key={sensor.id} className="sensor-card">
                     <div className="sensor-heading">
                       <h3>{sensor.name}</h3>
-                      <span className={`badge ${state}`}>
-                        {stateLabels[state]}
-                      </span>
+                      {state ? (
+                        <span className={`badge ${state}`}>
+                          {stateLabels[state]}
+                        </span>
+                      ) : (
+                        <Skeleton width={56} height={22} />
+                      )}
                     </div>
                     <dl className="metrics">
                       {sensor.metrics.map((metric) => (
                         <div key={metric.key}>
                           <dt>{metric.label}</dt>
                           <dd>
-                            {formatValue(
-                              state === "ok" || state === "uncalibrated"
-                                ? readValue(data.latest, sensor.id, metric.key)
-                                : null,
-                              metric.digits,
-                            )}{" "}
-                            <span>{metric.unit}</span>
+                            {data ? (
+                              <>
+                                {formatValue(
+                                  state === "ok" || state === "uncalibrated"
+                                    ? readValue(
+                                        data.latest,
+                                        sensor.id,
+                                        metric.key,
+                                      )
+                                    : null,
+                                  metric.digits,
+                                )}{" "}
+                                <span>{metric.unit}</span>
+                              </>
+                            ) : (
+                              <Skeleton width="3em" />
+                            )}
                           </dd>
                         </div>
                       ))}
@@ -111,7 +139,7 @@ function SnapshotFeature({
   data,
   disconnected,
 }: {
-  data: Dashboard;
+  data: Dashboard | null;
   disconnected: boolean;
 }) {
   const highlights = [
@@ -123,26 +151,59 @@ function SnapshotFeature({
     <div className="feature-shelf" aria-label="主要な最新計測値">
       <dl>
         {highlights.map((metric) => {
-          const state = sensorState(data, metric.sensor);
+          const state = data ? sensorState(data, metric.sensor) : null;
           return (
             <div key={metric.key}>
               <dt>{metric.label}</dt>
               <dd>
-                {formatValue(
-                  state === "ok" || state === "uncalibrated"
-                    ? readValue(data.latest, metric.sensor, metric.key)
-                    : null,
+                {data ? (
+                  <>
+                    {formatValue(
+                      state === "ok" || state === "uncalibrated"
+                        ? readValue(data.latest, metric.sensor, metric.key)
+                        : null,
+                    )}
+                    <span>{metric.unit}</span>
+                  </>
+                ) : (
+                  <Skeleton width="2.8em" />
                 )}
-                <span>{metric.unit}</span>
               </dd>
             </div>
           );
         })}
       </dl>
-      {(data.stale || disconnected) && (
+      {(data?.stale || disconnected) && (
         <p className="feature-caption">前回の計測値です。</p>
       )}
     </div>
+  );
+}
+
+function CandidateSkeleton() {
+  return (
+    <section
+      className="section candidate-panel"
+      aria-labelledby="candidate-heading"
+    >
+      <div className="section-heading">
+        <h2 id="candidate-heading">除雪候補日</h2>
+      </div>
+      <ul className="candidate-list" aria-hidden="true">
+        {Array.from({ length: 7 }, (_, index) => (
+          <li key={index}>
+            <div className="candidate-day">
+              <Skeleton width="70%" />
+              <Skeleton width="55%" height={20} />
+            </div>
+          </li>
+        ))}
+      </ul>
+      <div className="candidate-detail" aria-hidden="true">
+        <Skeleton width="90%" />
+        <Skeleton width="75%" />
+      </div>
+    </section>
   );
 }
 

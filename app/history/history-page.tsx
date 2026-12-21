@@ -5,6 +5,7 @@ import { Button } from "@openameba/spindle-ui/Button";
 import ChevronDown from "@openameba/spindle-ui/Icon/ChevronDown";
 import { Table } from "@openameba/spindle-ui/Table";
 import { MeasurementPage, MeasurementStatus } from "../measurement-page";
+import { Skeleton } from "../skeleton";
 import {
   formatSensorError,
   formatValue,
@@ -39,6 +40,7 @@ function HistoryContent({ source }: { source: Source }) {
         <h1>計測の履歴</h1>
       </div>
       <MeasurementStatus data={data} error={error} />
+      {!data && !error && <HistorySkeleton />}
       {data && (
         <>
           {(data.stale || error) && (
@@ -50,6 +52,87 @@ function HistoryContent({ source }: { source: Source }) {
         </>
       )}
     </>
+  );
+}
+
+function HistorySkeleton() {
+  return (
+    <div className={styles.history} aria-hidden="true">
+      <section className="section">
+        <div className="section-heading">
+          <h2>計測値の推移</h2>
+        </div>
+        <div className={styles.filters}>
+          <div className={`${styles.metric} ${styles.skeletonFilter}`}>
+            <Skeleton width={100} height={14} />
+            <Skeleton height={48} />
+          </div>
+          {["start", "end"].map((field) => (
+            <div key={field} className={styles.skeletonFilter}>
+              <Skeleton width={48} height={14} />
+              <Skeleton height={48} />
+            </div>
+          ))}
+        </div>
+        <ul className={styles.summary}>
+          {Array.from({ length: 4 }, (_, index) => (
+            <li key={index}>
+              <Skeleton width="70%" height={14} />
+              <strong>
+                <Skeleton width="3em" />
+              </strong>
+            </li>
+          ))}
+        </ul>
+        <div className="chart">
+          <div className="chart-title">
+            <Skeleton width={144} />
+            <Skeleton width={32} />
+          </div>
+          <div className="chart-visual">
+            <Skeleton height="var(--chart-height)" />
+          </div>
+          <div className="time-axis">
+            <Skeleton width={120} />
+            <Skeleton width={120} />
+          </div>
+        </div>
+      </section>
+      <section className="section">
+        <div className={`section-heading ${styles.recordsHeading}`}>
+          <h2>記録の一覧</h2>
+          <Skeleton width={112} height={48} />
+        </div>
+        <div className={styles.table}>
+          <Table.Frame borderTypes={["horizontal"]} rounded striped>
+            <Table.Header>
+              <Table.Row>
+                {["計測日時", "値", "取得状態"].map((label) => (
+                  <Table.Head scope="col" key={label}>
+                    {label}
+                  </Table.Head>
+                ))}
+              </Table.Row>
+            </Table.Header>
+            <Table.Body>
+              {Array.from({ length: 6 }, (_, index) => (
+                <Table.Row key={index}>
+                  <Table.Cell>
+                    <Skeleton width="80%" />
+                  </Table.Cell>
+                  <Table.Cell>
+                    <Skeleton width="50%" />
+                  </Table.Cell>
+                  <Table.Cell>
+                    <Skeleton width="65%" />
+                  </Table.Cell>
+                </Table.Row>
+              ))}
+            </Table.Body>
+          </Table.Frame>
+        </div>
+      </section>
+    </div>
   );
 }
 
