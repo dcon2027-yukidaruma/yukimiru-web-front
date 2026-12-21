@@ -387,11 +387,13 @@ async function saveDepthCalibration(
     "設定を保存しました",
   );
   await returnToDashboard(page, source);
-  await expect(page.locator(".roof-model-label strong")).toHaveText("計測待ち");
+  await expect(page.locator(".roof-visual-details dd strong")).toHaveText(
+    "計測待ち",
+  );
 }
 
 async function expectSnowDepth(page: Page, depth: string) {
-  await expect(page.locator(".roof-model-label strong")).toHaveText(
+  await expect(page.locator(".roof-visual-details dd strong")).toHaveText(
     `${depth} cm`,
   );
   await expect(page.locator(".roof-canvas")).toHaveAttribute(
@@ -401,7 +403,9 @@ async function expectSnowDepth(page: Page, depth: string) {
 }
 
 async function expectUnavailableDepth(page: Page, label: string) {
-  await expect(page.locator(".roof-model-label strong")).toHaveText(label);
+  await expect(page.locator(".roof-visual-details dd strong")).toHaveText(
+    label,
+  );
   await expect(page.locator(".roof-canvas")).toHaveAttribute(
     "data-snow-depth",
     "unavailable",
@@ -566,7 +570,9 @@ test("3D gracefully falls back and retries unavailable WASM", async ({
   await expect(
     page.getByText(/この環境では3D表示を利用できません/),
   ).toBeVisible();
-  await expect(page.locator(".roof-model-label strong")).toHaveText("75 cm");
+  await expect(page.locator(".roof-visual-details dd strong")).toHaveText(
+    "75 cm",
+  );
   await expect(
     page.getByRole("link", { name: "積雪深の設定", exact: true }),
   ).toBeVisible();
@@ -649,13 +655,12 @@ test("automatically refreshes the displayed data after an ingestion notification
   if (actualStream) await expectSnowDepth(page, "64.5");
 });
 
-test("applies a Realtime DataChannel reading without fetching the dashboard again", async ({
+test("applies a Realtime DataChannel reading and recovers through SSE after disconnect", async ({
   page,
 }, testInfo) => {
-  test.skip(
-    testInfo.project.name !== "integration",
-    "Uses a mocked SFU signaling boundary",
-  );
+  // The local E2E backend deliberately runs without Cloudflare credentials.
+  // Exercise the same subscriber and recovery behavior with a mocked SFU there.
+  if (testInfo.project.name === "e2e") await mockEventStream(page);
   await page.addInitScript(() => {
     class TestChannel extends EventTarget {
       readyState = "open";
@@ -680,6 +685,9 @@ test("applies a Realtime DataChannel reading without fetching the dashboard agai
               data: (event as CustomEvent).detail,
             }),
           );
+        });
+        window.addEventListener("test-realtime-disconnect", () => {
+          channel.dispatchEvent(new Event("close"));
         });
         return channel;
       }
@@ -709,9 +717,10 @@ test("applies a Realtime DataChannel reading without fetching the dashboard agai
     return route.fulfill({ headers, json: { channelId: 4 } });
   });
   let requests = 0;
+  let snapshot = fixture;
   await page.route(dashboardRoute, (route) => {
     requests++;
-    return route.fulfill({ json: fixture });
+    return route.fulfill({ json: snapshot });
   });
   await page.goto("/");
   await waitForDashboard(page);
@@ -746,4 +755,34 @@ test("applies a Realtime DataChannel reading without fetching the dashboard agai
   );
   await expect(temperature).toContainText("33.3");
   expect(requests).toBe(2);
+  await page.evaluate(() => {
+    window.dispatchEvent(
+      new CustomEvent("test-reading", { detail: "heartbeat" }),
+    );
+    window.dispatchEvent(
+      new CustomEvent("test-reading", { detail: "invalid-json" }),
+    );
+  });
+  await expect(temperature).toContainText("33.3");
+  expect(requests).toBe(2);
+
+  snapshot = {
+    ...next,
+    latest: {
+      ...next.latest!,
+      observed_at: "2026-12-21T00:05:00Z",
+      readings: {
+        ...next.latest!.readings,
+        am2302: {
+          status: "ok",
+          values: { temperature_c: 44.4, humidity_percent: 80 },
+        },
+      },
+    },
+  };
+  await page.evaluate(() =>
+    window.dispatchEvent(new Event("test-realtime-disconnect")),
+  );
+  await expect(temperature).toContainText("44.4");
+  await expect.poll(() => requests).toBeGreaterThan(2);
 });

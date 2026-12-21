@@ -171,7 +171,7 @@ export function History({
         )}
         {!invalidPeriod && data.history_limited && (
           <p className={styles.stale}>
-            対象期間の最新1,000件を表示しています。期間を指定すると、それ以前の計測結果も確認できます。
+            対象期間の最新1,000件を表示しています。日付を指定して絞り込めます。
           </p>
         )}
         <ul className={styles.summary} aria-label="計測の集計">
