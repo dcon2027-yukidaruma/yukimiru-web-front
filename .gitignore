@@ -7,5 +7,7 @@
 /.wrangler/
 *.tsbuildinfo
 next-env.d.ts
+/rust/roof-snow/target/
+/public/wasm/roof_snow.wasm
 .env*
 !.env.example

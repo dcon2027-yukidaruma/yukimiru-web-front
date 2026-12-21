@@ -7,13 +7,15 @@
     "node": ">=24.15.0"
   },
   "scripts": {
-    "dev": "next dev --hostname 127.0.0.1",
-    "build": "next build --webpack",
+    "dev": "npm run wasm:build && next dev --hostname 127.0.0.1",
+    "build": "npm run wasm:build && next build --webpack",
+    "wasm:build": "node scripts/build-roof-wasm.mjs",
+    "wasm:test": "cargo +1.91.1 test --locked --manifest-path rust/roof-snow/Cargo.toml",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "tsc --noEmit",
-    "test:unit": "vitest run --coverage",
+    "test:unit": "npm run wasm:build && vitest run --coverage",
     "test:integration": "playwright test --project=integration",
     "test:e2e": "playwright test --project=e2e",
     "preview": "node scripts/preview.mjs"
@@ -26,7 +28,8 @@
     "ameba-color-palette.css": "4.17.0",
     "next": "16.5.3",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "three": "0.187.0"
   },
   "devDependencies": {
     "@playwright/test": "1.66.1",
@@ -35,6 +38,7 @@
     "@types/node": "26.6.12",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
+    "@types/three": "0.187.0",
     "@vitest/coverage-v8": "5.1.2",
     "eslint": "9.39.5",
     "eslint-config-next": "16.5.3",

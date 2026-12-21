@@ -1,12 +1,13 @@
 # yukimiru-web-front
 
-屋根雪のセンサー計測値、除雪候補日、計測履歴を表示するユキミルのWebアプリです。Next.jsの静的エクスポートを使用します。ログインは不要です。
+屋根雪のセンサー計測値、週間気象予報、除雪候補日、計測履歴を表示するユキミルのWebアプリです。Next.jsの静的エクスポートを使用します。ログインは不要です。
 
 ## ローカル開発
 
-Node.js 24.15以上とnpmを使います。`nvm`を使用する場合は`nvm use`でこのリポジトリの指定バージョンに切り替えます。
+Node.js 24.15以上、npm、Rustupを使います。3D描画用の雪面メッシュはRust 1.91.1と`wasm32-unknown-unknown`でビルドします。`nvm`を使用する場合は`nvm use`でこのリポジトリの指定バージョンに切り替えます。
 
 ```bash
+rustup toolchain install 1.91.1 --profile minimal --target wasm32-unknown-unknown
 npm ci
 cp .env.example .env.local
 npm run dev
@@ -21,19 +22,29 @@ APIのURLを変更するには、`.env.local`の`NEXT_PUBLIC_API_URL`を編集�
 ## ダッシュボード
 
 - 開発環境の初期表示は`roof-01`の「デモ・再生」、本番環境では「実測」です。タブを切り替えると対応するデータ種別だけを表示します。
-- 最新値と日本標準時（JST）の計測時刻を表示します。30秒ごとにデータを再取得します。取得に失敗したときは前回の計測値とエラーを表示します。
+- 最新値と日本標準時（JST）の計測時刻を表示します。Server-Sent Events（SSE）で更新通知を受信し、計測データを再取得します。SSEに接続できない間は30秒ごとに再取得し、取得に失敗したときは前回の計測値とエラーを表示します。
 - センサーの状態を「正常」「未校正」「未接続」「取得エラー」「欠測」の文字で識別します。未校正のロードセルは生のcounts、距離センサーは基準距離未校正の距離を表示します。計測に失敗した値、物理範囲外の値を欠測として扱います。
 - 履歴グラフは項目ごとに切り替えられます。欠測の前後は線で接続せず、記録の一覧で元の日時と値を確認できます。
-- 除雪候補日はAPIが返す候補・根拠・出典・不確実性を表示します。気象観測履歴、実際の気象予報は未連携です。除雪の安全性を保証するものではありません。
-- 端末の外観設定に連動し、ヘッダーでライト、ダークテーマを選べます。スマートフォンの幅にも対応しています。
+- 除雪候補日はAPIが返す候補・根拠・出典・不確実性を表示します。実測では積雪深・荷重の未校正により判定できません。デモでは仮定の予報シナリオを使用します。気象観測履歴は未連携です。除雪の安全性を保証するものではありません。
+- 週間気象予報は[Open-Meteo](https://open-meteo.com/)から長岡市周辺の天気、最高・最低気温、予想降雪量、降水確率最大、最大瞬間風速を取得して表示します。計測データの切り替えにかかわらず実際の予報を表示します。予報は30分ごとに自動更新し、古い予報や取得失敗時には1分ごとに再試行します。欠測は「―」で示します。
+- 端末の外観設定に連動してライト・ダークテーマを自動的に切り替えます。スマートフォンの幅にも対応しています。
+
+## 3Dの屋根雪とセンサー配置
+
+トップページの家の模式図はThree.jsで描画します。ドラッグ、タッチ操作、視点操作ボタンで家屋の周囲を回転・拡大縮小でき、キーボードの矢印、`+`、`-`、`Home`でも操作できます。WebGLが利用できない場合にも、積雪・除雪判断の状態とセンサーの説明は確認できます。
+
+- 3Dの雪は仮想積雪（デモ）で、0〜120cmの仮定した積雪深を調整します。60cmは表示の変化を説明するための仮の判定ラインです。実際の積雪深・除雪の必要性は、超音波距離とロードセルの校正がないため判定不可です。
+- 一般住宅の切妻屋根は[模擬屋根仕様](https://github.com/dcon2027-yukidaruma/yukimiru_hardware/blob/main/params/project_spec.yaml)の屋根勾配32°を参考にした模式図です。[センサー仕様](https://github.com/dcon2027-yukidaruma/yukimiru-client/blob/main/docs/spec.md)、屋根裏への機器配置構想、[実機計測結果](https://github.com/dcon2027-yukidaruma/op/issues/48)を参考に配置を模式表示しています。実際の装置座標や配線経路は未確認です。
+- 仮想雪面の頂点、法線、頂点インデックスは`rust/roof-snow`のRust WebAssemblyカーネルで生成します。`npm run wasm:build`で生成する`public/wasm/roof_snow.wasm`は静的配信し、リポジトリには成果物を含めません。ユーザー操作や表示状態が変わった時だけ描画を更新します。
 
 ## Spindleデザインシステム
 
 [AmebaのSpindle](https://github.com/openameba/spindle)の公式パッケージを使用しています。
 
 - `@openameba/spindle-ui`の`Button`、`UnderlineTab`、`InlineNotification`、`TextLink`、`Table`と各コンポーネントのCSSを使用しています。
-- `@openameba/spindle-tokens`のフォント・スペーシングトークンと、`ameba-color-palette.css`のPrimitive Colors、Theme Colorsを用います。デバイスの外観やユーザーの指定に応じてテーマカラーを切り替えます。
-- [Spindleの原則](https://spindle.ameba.design/principles/)と[実際のAmebaマンガ](https://dokusho-ojikan.jp/)のデスクトップ・スマートフォン画面を確認し、白基調の平面構成、コンパクトなヘッダーとナビゲーション、全幅の緑色のデータ種別帯、下線付きタブ、横に並ぶ一覧、スマートフォンの下部ナビゲーションを採用しました。除雪候補日は横方向の日付一覧から選択して根拠と出典を確認できます。
+- `@openameba/spindle-tokens`のフォント・スペーシングトークンと、`ameba-color-palette.css`のPrimitive Colors、Theme Colorsを用います。端末の外観設定に応じてテーマカラーを切り替えます。
+- [Spindleの原則](https://spindle.ameba.design/principles/)と[実際のAmebaマンガ](https://dokusho-ojikan.jp/)のデスクトップ・スマートフォン画面を確認し、白基調の平面構成、コンパクトなヘッダーとナビゲーション、下線付きタブ、横に並ぶ一覧、スマートフォンの下部ナビゲーションを採用しました。除雪候補日は横方向の日付一覧から選択して根拠と出典を確認できます。
+- [UIタイポグラフィ](https://spindle.ameba.design/styles/typography/ui/)のBasic Version 2を使用し、主要な見出しや選択中のナビゲーションには`bold`を指定します。計測値は文字の大きさ、補足情報は文字色で区別し、本文と小見出しは標準の太さにします。
 
 Spindleのコンポーネント・トークンはMITライセンスです。ライブラリはnpmでバージョンを固定してビルドし、CDNからの動的読み込みは行いません。
 
@@ -44,6 +55,7 @@ npm run format:check
 npm run lint
 npm run typecheck
 npm run test:unit
+npm run wasm:test
 npm run build
 ```
 

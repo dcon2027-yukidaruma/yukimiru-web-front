@@ -307,12 +307,21 @@ export const apiOrigin =
   process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8080";
 export const deviceId = "roof-01";
 
+function dashboardUrl(path: string, source: Source): URL {
+  const url = new URL(path, apiOrigin);
+  url.search = new URLSearchParams({ device_id: deviceId, source }).toString();
+  return url;
+}
+
+export function dashboardEventsUrl(source: Source): string {
+  return dashboardUrl("/api/v1/events", source).toString();
+}
+
 export async function fetchDashboard(
   source: Source,
   signal: AbortSignal,
 ): Promise<Dashboard> {
-  const url = new URL("/api/v1/dashboard", apiOrigin);
-  url.search = new URLSearchParams({ device_id: deviceId, source }).toString();
+  const url = dashboardUrl("/api/v1/dashboard", source);
   const response = await fetch(url, { signal, cache: "no-store" });
   if (!response.ok)
     throw new Error(`データを取得できません（${response.status}）。`);

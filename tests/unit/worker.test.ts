@@ -169,6 +169,51 @@ describe("API host proxy", () => {
     expect(result.headers.get("Cache-Control")).toBe("no-store");
   });
 
+  test("streams SSE immediately, preserving its media type and disabling cache transformations", async () => {
+    const encoder = new TextEncoder();
+    let streamController!: ReadableStreamDefaultController<Uint8Array>;
+    const upstreamBody = new ReadableStream<Uint8Array>({
+      start(controller) {
+        streamController = controller;
+        controller.enqueue(encoder.encode("data: refresh\n\n"));
+      },
+    });
+    const fetchMock = vi.fn(async (request: Request) => {
+      expect(request.url).toBe(`${tunnelOrigin}/api/v1/events?source=measured`);
+      return new Response(upstreamBody, {
+        headers: {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Access-Control-Allow-Origin": frontOrigin,
+        },
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const disconnect = new AbortController();
+    const result = await worker.fetch(
+      new Request(`${apiOrigin}/api/v1/events?source=measured`, {
+        signal: disconnect.signal,
+      }),
+      env,
+    );
+    expect(result.headers.get("Content-Type")).toBe(
+      "text/event-stream; charset=utf-8",
+    );
+    expect(result.headers.get("Cache-Control")).toBe("no-store, no-transform");
+    expect(result.headers.get("Access-Control-Allow-Origin")).toBe(frontOrigin);
+    const reader = result.body!.getReader();
+    expect(new TextDecoder().decode((await reader.read()).value)).toBe(
+      "data: refresh\n\n",
+    );
+    streamController.enqueue(encoder.encode(": heartbeat\n\n"));
+    expect(new TextDecoder().decode((await reader.read()).value)).toBe(
+      ": heartbeat\n\n",
+    );
+    streamController.close();
+    expect((await reader.read()).done).toBe(true);
+    disconnect.abort();
+    expect(fetchMock.mock.calls[0][0].signal.aborted).toBe(true);
+  });
+
   test("does not follow upstream redirects or cache upstream failures", async () => {
     const upstream = vi
       .fn()

@@ -6,4 +6,6 @@ playwright-report/
 test-results/
 package-lock.json
 next-env.d.ts
+rust/roof-snow/target/
+public/wasm/
 *.md

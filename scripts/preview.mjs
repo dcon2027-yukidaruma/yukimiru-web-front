@@ -10,6 +10,7 @@ const contentTypes = {
   ".json": "application/json",
   ".txt": "text/plain; charset=utf-8",
   ".map": "application/json",
+  ".wasm": "application/wasm",
 };
 createServer(async (request, response) => {
   try {

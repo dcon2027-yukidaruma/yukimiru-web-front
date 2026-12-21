@@ -13,3 +13,9 @@ updates:
       interval: cron
       cronjob: "0 6 * * *"
       timezone: Asia/Tokyo
+  - package-ecosystem: cargo
+    directory: "/rust/roof-snow"
+    schedule:
+      interval: cron
+      cronjob: "0 6 * * *"
+      timezone: Asia/Tokyo
