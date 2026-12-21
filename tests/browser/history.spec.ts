@@ -67,6 +67,20 @@ test("history exposes time, state, missing values and pagination on mobile", asy
   }));
   const data: Dashboard = { ...fixture, history: samples };
   await page.route(dashboardRoute, (route) => route.fulfill({ json: data }));
+  const ordered = [...samples].reverse();
+  await page.route("**/api/v1/history?*", async (route) => {
+    const url = new URL(route.request().url());
+    const after = url.searchParams.get("cursor");
+    const headers = { "Access-Control-Allow-Origin": "*" };
+    return route.fulfill({
+      headers,
+      json: {
+        samples: after ? ordered.slice(20) : ordered.slice(0, 20),
+        next: after ? null : "next-key",
+        latest: after ? null : ordered[0],
+      },
+    });
+  });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("/history/");

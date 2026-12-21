@@ -27,6 +27,7 @@ export type Dashboard = {
   candidates: Candidate[];
   stale: boolean;
   sensor_states: Record<string, SensorState>;
+  history_limited?: boolean;
 };
 
 type Metric = {
@@ -323,6 +324,43 @@ export function parseDashboard(
   return value as Dashboard;
 }
 
+function compareObservationTimes(left: string, right: string) {
+  // Date.parse only retains milliseconds; the API preserves microseconds.
+  const fraction = (value: string) =>
+    Number((value.match(/\.(\d+)/)?.[1] ?? "").padEnd(9, "0").slice(3, 9));
+  return (
+    Date.parse(left) - Date.parse(right) || fraction(left) - fraction(right)
+  );
+}
+
+export function mergeLiveReading(
+  dashboard: Dashboard | null,
+  update: Dashboard,
+): Dashboard {
+  const sample = update.latest;
+  if (!sample) return dashboard ?? update;
+  const history = (dashboard?.history ?? []).filter(
+    (entry) =>
+      compareObservationTimes(entry.observed_at, sample.observed_at) !== 0,
+  );
+  history.push(sample);
+  history.sort((a, b) => compareObservationTimes(a.observed_at, b.observed_at));
+  const latest = dashboard?.latest;
+  const metadata =
+    latest &&
+    compareObservationTimes(latest.observed_at, sample.observed_at) > 0
+      ? dashboard!
+      : update;
+  return {
+    ...metadata,
+    history: history.slice(-1000),
+    history_limited:
+      dashboard?.history_limited ||
+      update.history_limited ||
+      history.length > 1000,
+  };
+}
+
 export const apiOrigin =
   process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8080";
 export const deviceId = "roof-01";
@@ -346,4 +384,64 @@ export async function fetchDashboard(
   if (!response.ok)
     throw new Error(`データを取得できません（${response.status}）。`);
   return parseDashboard(await response.json(), deviceId, source);
+}
+
+export async function fetchHistoryDashboard(
+  source: Source,
+  signal: AbortSignal,
+  start: string,
+  end: string,
+): Promise<Dashboard> {
+  const url = dashboardUrl("/api/v1/history", source);
+  const invalidPeriod = start && end && start > end;
+  if (!invalidPeriod) {
+    if (start) url.searchParams.set("start", start);
+    if (end) url.searchParams.set("end", end);
+  }
+  const history: Sample[] = [];
+  const cursors = new Set<string>();
+  let latest: Sample | null = null;
+  let next: string | null = null;
+  const allowLegacy = process.env.NEXT_PUBLIC_ENVIRONMENT !== "production";
+  do {
+    if (next) url.searchParams.set("cursor", next);
+    let response: Response;
+    try {
+      response = await fetch(url, { signal, cache: "no-store" });
+    } catch (error) {
+      if (!next && allowLegacy && !signal.aborted)
+        return fetchDashboard(source, signal);
+      throw error;
+    }
+    if (!next && allowLegacy && response.status === 404)
+      return fetchDashboard(source, signal);
+    if (!response.ok)
+      throw new Error(`履歴を取得できません（${response.status}）。`);
+    const page: unknown = await response.json();
+    if (
+      !isRecord(page) ||
+      !Array.isArray(page.samples) ||
+      !page.samples.every((sample) => isSample(sample, deviceId, source)) ||
+      (page.latest !== null && !isSample(page.latest, deviceId, source)) ||
+      (page.next !== null && typeof page.next !== "string")
+    ) {
+      throw new Error("履歴データの形式が正しくありません。");
+    }
+    if (!next) latest = page.latest as Sample | null;
+    history.push(...(page.samples as Sample[]));
+    next = page.next as string | null;
+    if (next && (cursors.has(next) || page.samples.length === 0))
+      throw new Error("履歴のページ取得に失敗しました。");
+    if (next) cursors.add(next);
+  } while (next && history.length < 1000 && !invalidPeriod);
+  return {
+    device_id: deviceId,
+    source,
+    latest,
+    history: invalidPeriod ? [] : history.slice(0, 1000).reverse(),
+    stale: !latest || Date.now() - Date.parse(latest.observed_at) > 10 * 60_000,
+    candidates: [],
+    sensor_states: {},
+    history_limited: !invalidPeriod && (next !== null || history.length > 1000),
+  };
 }

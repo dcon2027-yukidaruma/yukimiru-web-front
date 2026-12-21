@@ -654,3 +654,135 @@ test("automatically refreshes the displayed data after an ingestion notification
   });
   if (actualStream) await expectSnowDepth(page, "64.5");
 });
+
+test("applies a Realtime DataChannel reading and recovers through SSE after disconnect", async ({
+  page,
+}, testInfo) => {
+  // The local E2E backend deliberately runs without Cloudflare credentials.
+  // Exercise the same subscriber and recovery behavior with a mocked SFU there.
+  if (testInfo.project.name === "e2e") await mockEventStream(page);
+  await page.addInitScript(() => {
+    class TestChannel extends EventTarget {
+      readyState = "open";
+      send() {
+        document.documentElement.dataset.realtimeReady = "true";
+      }
+    }
+    class TestPeer extends EventTarget {
+      connectionState = "connected";
+      iceGatheringState = "complete";
+      localDescription = { type: "answer", sdp: "answer" };
+      async setRemoteDescription() {}
+      async createAnswer() {
+        return this.localDescription;
+      }
+      async setLocalDescription() {}
+      createDataChannel() {
+        const channel = new TestChannel();
+        window.addEventListener("test-reading", (event) => {
+          channel.dispatchEvent(
+            new MessageEvent("message", {
+              data: (event as CustomEvent).detail,
+            }),
+          );
+        });
+        window.addEventListener("test-realtime-disconnect", () => {
+          channel.dispatchEvent(new Event("close"));
+        });
+        return channel;
+      }
+      close() {}
+    }
+    Object.defineProperty(window, "RTCPeerConnection", { value: TestPeer });
+  });
+  await page.route("**/api/v1/realtime/**", async (route) => {
+    const headers = {
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Methods": "POST, OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type",
+    };
+    if (route.request().method() === "OPTIONS")
+      return route.fulfill({ status: 204, headers });
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/session"))
+      return route.fulfill({
+        headers,
+        json: {
+          token: "token",
+          sessionDescription: { type: "offer", sdp: "offer" },
+        },
+      });
+    if (path.endsWith("/answer"))
+      return route.fulfill({ headers, json: { ok: true } });
+    return route.fulfill({ headers, json: { channelId: 4 } });
+  });
+  let requests = 0;
+  let snapshot = fixture;
+  await page.route(dashboardRoute, (route) => {
+    requests++;
+    return route.fulfill({ json: snapshot });
+  });
+  await page.goto("/");
+  await waitForDashboard(page);
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-realtime-ready",
+    "true",
+  );
+  // The initial HTTP read and the one requested at readiness have completed.
+  await expect.poll(() => requests).toBe(2);
+  const temperature = page.locator(".feature-shelf dd").first();
+  const next: Dashboard = {
+    ...fixture,
+    latest: {
+      ...fixture.latest!,
+      observed_at: "2026-12-21T00:04:00Z",
+      readings: {
+        ...fixture.latest!.readings,
+        am2302: {
+          status: "ok",
+          values: { temperature_c: 33.3, humidity_percent: 80 },
+        },
+      },
+    },
+    history: [],
+  };
+  await page.evaluate(
+    (frame) =>
+      window.dispatchEvent(
+        new CustomEvent("test-reading", { detail: JSON.stringify(frame) }),
+      ),
+    next,
+  );
+  await expect(temperature).toContainText("33.3");
+  expect(requests).toBe(2);
+  await page.evaluate(() => {
+    window.dispatchEvent(
+      new CustomEvent("test-reading", { detail: "heartbeat" }),
+    );
+    window.dispatchEvent(
+      new CustomEvent("test-reading", { detail: "invalid-json" }),
+    );
+  });
+  await expect(temperature).toContainText("33.3");
+  expect(requests).toBe(2);
+
+  snapshot = {
+    ...next,
+    latest: {
+      ...next.latest!,
+      observed_at: "2026-12-21T00:05:00Z",
+      readings: {
+        ...next.latest!.readings,
+        am2302: {
+          status: "ok",
+          values: { temperature_c: 44.4, humidity_percent: 80 },
+        },
+      },
+    },
+  };
+  await page.evaluate(() =>
+    window.dispatchEvent(new Event("test-realtime-disconnect")),
+  );
+  await expect(temperature).toContainText("44.4");
+  await expect.poll(() => requests).toBeGreaterThan(2);
+});
