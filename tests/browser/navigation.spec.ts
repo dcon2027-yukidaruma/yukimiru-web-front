@@ -115,7 +115,8 @@ test("links and browser history keep the current document during page changes", 
   }
 
   const navigation = page.getByRole("navigation", { name: "サイト内の移動" });
-  await page.getByRole("link", { name: "積雪深の設定" }).click();
+  await expect(page.getByRole("link", { name: "積雪深の設定" })).toHaveCount(0);
+  await navigation.getByRole("link", { name: "設定", exact: true }).click();
   await expect(page).toHaveURL(/\/settings\/$/);
   await expect(
     page.getByRole("heading", { level: 1, name: "設定" }),

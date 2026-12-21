@@ -25,7 +25,7 @@ export function roofDepth(snow: SnowDepthResult): {
     case "out_of_range":
       return {
         label: "要確認",
-        message: "計測距離が校正した範囲を外れています。",
+        message: "計測距離が無積雪時の基準距離を超えています。",
       };
   }
   return {

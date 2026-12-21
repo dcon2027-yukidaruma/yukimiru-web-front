@@ -111,7 +111,8 @@ test("history exposes time, state, missing values and pagination on mobile", asy
   await expect(
     page.getByRole("alert").filter({ hasText: "開始日は終了日以前" }),
   ).toBeVisible();
-  await expect(page.getByText("該当する記録がありません。")).toBeVisible();
+  await expect(page.getByText("該当する記録がありません。")).toHaveCount(0);
+  await expect(page.getByLabel("計測の集計")).toHaveCount(0);
   await page.getByRole("button", { name: "期間を解除" }).click();
   await page.getByLabel("グラフの項目").selectOption("am2302:humidity_percent");
   await expect(page.getByRole("img", { name: /計測値グラフ/ })).toBeVisible();

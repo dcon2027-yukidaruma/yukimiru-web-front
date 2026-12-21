@@ -1,11 +1,13 @@
 import {
   act,
   cleanup,
+  createEvent,
   fireEvent,
   render,
   screen,
   waitFor,
 } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import { emptyDashboard, fixture } from "../fixtures";
 import { RoofVisual } from "../../app/roof-visual";
@@ -92,9 +94,7 @@ test("calculated snow and camera controls without sensor placement or inline set
   expect(screen.queryByRole("button", { name: /センサー配置/ })).toBeNull();
   expect(screen.queryByRole("group", { name: "3Dの表示内容" })).toBeNull();
   expect(screen.queryByLabelText("無積雪時の基準距離（cm）")).toBeNull();
-  expect(
-    screen.getByRole("link", { name: "積雪深の設定" }).getAttribute("href"),
-  ).toMatch(/^\/settings\/?$/);
+  expect(screen.queryByRole("link", { name: "積雪深の設定" })).toBeNull();
   await waitFor(() => expect(fake.view).toHaveBeenCalledWith(40));
   expect(container.querySelector(".roof-model-skeleton")).toBeNull();
   const next = {
@@ -120,25 +120,6 @@ test("calculated snow and camera controls without sensor placement or inline set
     fireEvent.click(screen.getByRole("button", { name: title }));
     expect(fake.camera).toHaveBeenLastCalledWith(action);
   }
-  const viewport = screen.getByRole("group", { name: /家の3Dモデル/ });
-  for (const [key, action] of [
-    ["ArrowLeft", "left"],
-    ["ArrowRight", "right"],
-    ["ArrowUp", "up"],
-    ["ArrowDown", "down"],
-    ["+", "closer"],
-    ["=", "closer"],
-    ["-", "farther"],
-    ["Home", "reset"],
-  ]) {
-    fireEvent.keyDown(viewport, { key });
-    expect(fake.camera).toHaveBeenLastCalledWith(action);
-  }
-  fireEvent.keyDown(viewport, { key: "Escape" });
-  fireEvent.keyDown(viewport.querySelector(".roof-canvas")!, {
-    key: "ArrowUp",
-  });
-  expect(fake.camera).toHaveBeenLastCalledWith("reset");
   const onSnowError = fake.mountRoofScene.mock.calls[0][1];
   act(() => onSnowError(true));
   expect(screen.getByText(/積雪の描画を読み込めません/)).toBeTruthy();
@@ -147,6 +128,52 @@ test("calculated snow and camera controls without sensor placement or inline set
   expect(screen.getByText(/この環境では3D表示を利用できません/)).toBeTruthy();
   unmount();
   expect(fake.dispose).toHaveBeenCalledOnce();
+});
+
+test("the focused 3D model leaves browser shortcuts alone and handles camera keys", async () => {
+  vi.stubGlobal("WebGL2RenderingContext", class {});
+  render(
+    <RoofVisual source="simulation" data={fixture} disconnected={false} />,
+  );
+  await waitFor(() => expect(fake.view).toHaveBeenCalled());
+  const viewport = screen.getByRole("group", { name: /家の3Dモデル/ });
+  viewport.focus();
+  expect(document.activeElement).toBe(viewport);
+
+  for (const shortcut of [
+    { key: "=", ctrlKey: true },
+    { key: "-", metaKey: true },
+    { key: "ArrowLeft", altKey: true },
+    { key: "Home", ctrlKey: true },
+    { key: "+", ctrlKey: true, shiftKey: true },
+    { key: "Escape" },
+  ]) {
+    const event = createEvent.keyDown(viewport, shortcut);
+    fireEvent(viewport, event);
+    expect(event.defaultPrevented).toBe(false);
+  }
+  fireEvent.keyDown(viewport.querySelector(".roof-canvas")!, {
+    key: "ArrowUp",
+  });
+  expect(fake.camera).not.toHaveBeenCalled();
+
+  for (const [key, action, shiftKey = false] of [
+    ["ArrowLeft", "left"],
+    ["ArrowRight", "right"],
+    ["ArrowUp", "up"],
+    ["ArrowDown", "down"],
+    ["+", "closer"],
+    ["+", "closer", true],
+    ["=", "closer"],
+    ["-", "farther"],
+    ["Home", "reset"],
+  ] as const) {
+    const event = createEvent.keyDown(viewport, { key, shiftKey });
+    fireEvent(viewport, event);
+    expect(event.defaultPrevented).toBe(true);
+    expect(fake.camera).toHaveBeenCalledExactlyOnceWith(action);
+    fake.camera.mockClear();
+  }
 });
 
 test("missing WebGL retains the measured depth status", async () => {
@@ -163,9 +190,11 @@ test("missing WebGL retains the measured depth status", async () => {
     "disabled",
     true,
   );
-  fireEvent.keyDown(screen.getByRole("group", { name: /家の3Dモデル/ }), {
-    key: "ArrowLeft",
-  });
+  const viewport = screen.getByRole("group", { name: /家の3Dモデル/ });
+  const event = createEvent.keyDown(viewport, { key: "ArrowLeft" });
+  fireEvent(viewport, event);
+  expect(event.defaultPrevented).toBe(false);
+  expect(fake.camera).not.toHaveBeenCalled();
   expect(screen.queryByRole("button", { name: /センサー配置/ })).toBeNull();
 });
 
@@ -254,4 +283,55 @@ test("invalid stored calibration and blocked browser storage cannot produce a de
   act(() => window.dispatchEvent(new Event("storage")));
   get.mockRestore();
   expect(screen.getAllByText("未校正")).toHaveLength(1);
+});
+
+test("the view disclosure rotates repeatedly and closes on Escape or WebGL loss", async () => {
+  const user = userEvent.setup();
+  vi.stubGlobal("WebGL2RenderingContext", class {});
+  render(
+    <RoofVisual source="simulation" data={fixture} disconnected={false} />,
+  );
+  const toggle = screen.getByRole("button", { name: "視点" });
+  expect(toggle).toHaveProperty("disabled", true);
+  await waitFor(() => expect(toggle).toHaveProperty("disabled", false));
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  expect(screen.queryByRole("button", { name: /へ回転/ })).toBeNull();
+
+  await user.click(toggle);
+  const group = screen.getByRole("group", { name: "視点の回転" });
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  expect(toggle.getAttribute("aria-controls")).toBe(group.id);
+  await user.tab();
+  expect(document.activeElement).toBe(
+    screen.getByRole("button", { name: "左へ回転" }),
+  );
+  await user.keyboard("{Enter}");
+  for (const name of [
+    "左へ回転",
+    "右へ回転",
+    "上へ回転",
+    "下へ回転",
+    "視点を戻す",
+  ]) {
+    await user.click(screen.getByRole("button", { name }));
+  }
+  expect(fake.camera.mock.calls).toEqual([
+    ["left"],
+    ["left"],
+    ["right"],
+    ["up"],
+    ["down"],
+    ["reset"],
+  ]);
+
+  await user.keyboard("{Escape}");
+  expect(document.activeElement).toBe(toggle);
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  expect(screen.queryByRole("button", { name: /へ回転/ })).toBeNull();
+  await user.keyboard("{Enter}");
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  act(() => fake.mountRoofScene.mock.calls[0][2]());
+  expect(toggle).toHaveProperty("disabled", true);
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  expect(screen.queryByRole("button", { name: /へ回転/ })).toBeNull();
 });

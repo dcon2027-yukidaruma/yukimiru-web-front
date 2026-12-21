@@ -117,7 +117,8 @@ test("renders chart and newest records with gap, date, status and metric filters
   fireEvent.click(screen.getByRole("button", { name: "終了日 指定なし" }));
   fireEvent.click(screen.getByRole("button", { name: "2026年12月21日月曜日" }));
   expect(screen.getByRole("alert").textContent).toContain("開始日");
-  expect(screen.getByText("該当する記録がありません。")).toBeTruthy();
+  expect(screen.queryByText("該当する記録がありません。")).toBeNull();
+  expect(screen.queryByLabelText("計測の集計")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "期間を解除" }));
   expect(screen.getByRole("button", { name: "開始日 指定なし" })).toBeTruthy();
   expect(container.querySelectorAll(".plot-dot")).toHaveLength(3);
