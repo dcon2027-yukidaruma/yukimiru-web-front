@@ -211,8 +211,8 @@ jobs:
           done
       - name: Verify social preview
         run: |
-          grep -Fq '<meta property="og:image" content="https://yukimiru.iy0306.com/social-card.png"' "$RUNNER_TEMP/site.html"
+          grep -Fq '<meta property="og:image" content="https://yukimiru.iy0306.com/social-card.png?v=logo"' "$RUNNER_TEMP/site.html"
           grep -Fq '<meta name="twitter:card" content="summary_large_image"' "$RUNNER_TEMP/site.html"
-          curl --fail --silent --show-error --retry 5 --retry-all-errors https://yukimiru.iy0306.com/social-card.png -D "$RUNNER_TEMP/social-card.headers" -o "$RUNNER_TEMP/social-card.png"
+          curl --fail --silent --show-error --retry 5 --retry-all-errors 'https://yukimiru.iy0306.com/social-card.png?v=logo' -D "$RUNNER_TEMP/social-card.headers" -o "$RUNNER_TEMP/social-card.png"
           grep -qi '^content-type: image/png' "$RUNNER_TEMP/social-card.headers"
           cmp out/social-card.png "$RUNNER_TEMP/social-card.png"

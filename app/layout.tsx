@@ -26,10 +26,10 @@ export const metadata: Metadata = {
     type: "website",
     images: [
       {
-        url: "/social-card.png",
+        url: "/social-card.png?v=logo",
         width: 1200,
         height: 630,
-        alt: "ユキミルのロゴと雪が積もった家の3Dモデル",
+        alt: "ユキミルのロゴ",
         type: "image/png",
       },
     ],
@@ -41,8 +41,8 @@ export const metadata: Metadata = {
       "屋根雪の計測データと積雪深（推定）、週間気象予報を確認できます。",
     images: [
       {
-        url: "/social-card.png",
-        alt: "ユキミルのロゴと雪が積もった家の3Dモデル",
+        url: "/social-card.png?v=logo",
+        alt: "ユキミルのロゴ",
       },
     ],
   },
