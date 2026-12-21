@@ -83,12 +83,11 @@ test("calculated snow and camera controls without sensor placement or inline set
   expect(container.querySelector(".roof-model-skeleton")).toBeTruthy();
   expect(screen.getByText("3Dモデルを読み込んでいます…")).toBeTruthy();
   expect(
-    screen.getByRole("heading", { name: "再生データからの判断" }),
-  ).toBeTruthy();
+    screen.queryByRole("heading", { name: /データからの判断/ }),
+  ).toBeNull();
+  expect(screen.getByText("積雪深", { exact: true })).toBeTruthy();
   expect(screen.getAllByText("40 cm")).toHaveLength(1);
-  expect(
-    container.querySelectorAll(".roof-actual-status:first-child p"),
-  ).toHaveLength(1);
+  expect(container.querySelectorAll(".roof-visual-details p")).toHaveLength(1);
   expect(screen.getByText("判定不可")).toBeTruthy();
   expect(screen.queryByLabelText("仮の積雪深")).toBeNull();
   expect(screen.queryByRole("button", { name: /センサー配置/ })).toBeNull();
@@ -183,8 +182,8 @@ test("missing WebGL retains the measured depth status", async () => {
     await screen.findByText(/この環境では3D表示を利用できません/),
   ).toBeTruthy();
   expect(
-    screen.getByRole("heading", { name: "再生データからの判断" }),
-  ).toBeTruthy();
+    screen.queryByRole("heading", { name: /データからの判断/ }),
+  ).toBeNull();
   expect(screen.getAllByText(/^(未取得|未校正)$/).length).toBeGreaterThan(0);
   expect(screen.getByRole("button", { name: "拡大" })).toHaveProperty(
     "disabled",
@@ -247,14 +246,16 @@ test("stored calibration is source-specific and depth reflects new observations 
       disconnected={false}
     />,
   );
-  expect(screen.getByText("未設定")).toBeTruthy();
+  expect(screen.getByText("未校正")).toBeTruthy();
+  expect(
+    screen.queryByRole("heading", { name: /データからの判断/ }),
+  ).toBeNull();
   measured.unmount();
   render(
     <RoofVisual source="simulation" data={observation} disconnected={false} />,
   );
-  expect(screen.getByText("42 cm")).toBeTruthy();
+  expect(screen.getByText("40 cm")).toBeTruthy();
   act(() => storeRoofCalibration("simulation", null));
-  expect(screen.getByText("未設定")).toBeTruthy();
   expect(screen.getAllByText("未校正")).toHaveLength(1);
 });
 
