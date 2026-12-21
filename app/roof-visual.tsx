@@ -95,10 +95,6 @@ export function RoofVisual({
       <div className="roof-visual-grid">
         <div className="roof-model-column">
           <div className="roof-model-stage">
-            <div className="roof-model-label" aria-live="polite">
-              {source === "measured" ? "推定積雪深" : "再生積雪深（推定）"}
-              <strong>{depthLabel}</strong>
-            </div>
             <div
               className="roof-viewport"
               role="group"
@@ -154,7 +150,7 @@ export function RoofVisual({
             <dl>
               <div>
                 <dt>積雪深（推定）</dt>
-                <dd>
+                <dd aria-live="polite">
                   <strong>{depthLabel}</strong>
                 </dd>
               </div>
