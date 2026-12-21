@@ -187,13 +187,6 @@ p {
   align-items: baseline;
   gap: 24px;
 }
-.site-device {
-  margin-inline-start: auto;
-  color: var(--muted);
-  font-size: 13px;
-  text-align: end;
-  overflow-wrap: anywhere;
-}
 .site-navigation a {
   display: flex;
   align-items: center;
