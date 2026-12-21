@@ -32,10 +32,21 @@ test("shows a real forecast separately from the selected sensor source on mobile
     return route.fulfill({ json: weatherFixture });
   });
   await page.goto("/");
-  const region = page.getByRole("region", { name: "週間気象予報" });
+  const region = page.getByRole("region", { name: "気象情報" });
   await expect(region).toBeVisible();
   await expect(region.getByText("新潟県長岡市周辺")).toBeVisible();
-  const days = region.getByRole("listitem");
+  const days = region
+    .getByRole("list", { name: /日別の気象予報/ })
+    .getByRole("listitem");
+  const hours = region.getByRole("list", { name: /時間別の気象予報/ });
+  await expect(hours.getByRole("listitem")).toHaveCount(24);
+  await expect(hours.getByRole("listitem").first()).toContainText(
+    "09:00〜10:00",
+  );
+  await expect(hours.getByRole("listitem").first()).toContainText("1.2 cm");
+  await expect(
+    region.getByRole("heading", { name: "現在の気象状況" }),
+  ).toBeVisible();
   await expect(days).toHaveCount(7);
   await expect(days.nth(0)).toContainText("強い雪");
   await expect(days.nth(0)).toContainText("32.4 cm");
@@ -49,7 +60,18 @@ test("shows a real forecast separately from the selected sensor source on mobile
     region.getByRole("link", { name: "気象予報の出典" }),
   ).toHaveAttribute("href", "/settings/#data-sources");
   await page.setViewportSize({ width: 375, height: 812 });
-  const shelf = region.getByRole("list");
+  const shelf = region.getByRole("list", { name: /日別の気象予報/ });
+  expect(
+    await hours.evaluate(
+      (element) => element.scrollWidth > element.clientWidth,
+    ),
+  ).toBeTruthy();
+  await hours.focus();
+  await expect(hours).toBeFocused();
+  await hours.evaluate((element) => {
+    element.scrollLeft = element.scrollWidth;
+  });
+  await expect(hours.getByRole("listitem").last()).toBeInViewport();
   expect(
     await shelf.evaluate(
       (element) => element.scrollWidth > element.clientWidth,
@@ -65,7 +87,9 @@ test("shows a real forecast separately from the selected sensor source on mobile
   });
   await expect(days.last()).toBeInViewport();
   await page.getByRole("tab", { name: "実測" }).click();
-  await expect(region.getByRole("listitem")).toHaveCount(7);
+  await expect(
+    region.getByRole("list", { name: /日別の気象予報/ }).getByRole("listitem"),
+  ).toHaveCount(7);
   await expect(region.getByText("新潟県長岡市周辺")).toBeVisible();
   await region.getByRole("link", { name: "気象予報の出典" }).click();
   await expect(page).toHaveURL(/\/settings\/#data-sources$/);
@@ -90,9 +114,14 @@ test("marks stale and unavailable forecasts, retries automatically, and updates 
     return fail ? route.abort() : route.fulfill({ json: value });
   });
   await page.goto("/");
-  const region = page.getByRole("region", { name: "週間気象予報" });
+  const region = page.getByRole("region", { name: "気象情報" });
   await expect(region.getByText("前回取得した予報")).toBeVisible();
-  await expect(region.getByRole("listitem")).toHaveCount(7);
+  await expect(
+    region.getByRole("heading", { name: "前回の気象状況" }),
+  ).toBeVisible();
+  await expect(
+    region.getByRole("list", { name: /日別の気象予報/ }).getByRole("listitem"),
+  ).toHaveCount(7);
   value = unavailableWeather;
   await page.clock.fastForward(61_000);
   await expect(
@@ -108,7 +137,9 @@ test("marks stale and unavailable forecasts, retries automatically, and updates 
   fail = false;
   value = weatherFixture;
   await page.clock.fastForward(61_000);
-  await expect(region.getByRole("listitem")).toHaveCount(7);
+  await expect(
+    region.getByRole("list", { name: /日別の気象予報/ }).getByRole("listitem"),
+  ).toHaveCount(7);
   await expect(region.getByText("前回取得した予報")).toHaveCount(0);
   const before = requests;
   value = {
@@ -121,5 +152,10 @@ test("marks stale and unavailable forecasts, retries automatically, and updates 
   await page.clock.fastForward(1_700_000);
   expect(requests).toBe(before);
   await page.clock.fastForward(101_000);
-  await expect(region.getByRole("listitem").first()).toContainText("60 cm");
+  await expect(
+    region
+      .getByRole("list", { name: /日別の気象予報/ })
+      .getByRole("listitem")
+      .first(),
+  ).toContainText("60 cm");
 });

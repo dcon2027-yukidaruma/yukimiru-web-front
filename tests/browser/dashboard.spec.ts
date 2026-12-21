@@ -169,6 +169,62 @@ test("loads simulation data, displays origin, calibration, uncertainty and readi
   ).toBeVisible();
 });
 
+test("slides the source tab underline in both directions and respects reduced motion", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await waitForDashboard(page);
+  const tabs = page.getByRole("group", { name: "計測データの切り替え" });
+  const tablist = tabs.getByRole("tablist");
+  const demo = tabs.getByRole("tab", { name: "デモ・再生" });
+  const measured = tabs.getByRole("tab", { name: "実測" });
+  const underline = () =>
+    tablist.evaluate((element) => {
+      const style = getComputedStyle(element, "::after");
+      return {
+        position: parseFloat(style.left) / element.clientWidth,
+        width: parseFloat(style.width),
+        duration: style.transitionDuration,
+      };
+    });
+
+  await expect.poll(async () => (await underline()).position).toBeCloseTo(0.25);
+  const initial = await underline();
+  expect(initial.duration).toBe("0.22s, 0.22s");
+
+  const delayed = Promise.withResolvers<void>();
+  await page.route(dashboardRoute, async (route) => {
+    if (
+      new URL(route.request().url()).searchParams.get("source") === "measured"
+    )
+      await delayed.promise;
+    await route.fallback();
+  });
+  await measured.click();
+  await expect(page.getByText("データを読み込んでいます…")).toBeVisible();
+  await expect.poll(async () => (await underline()).position).toBeCloseTo(0.75);
+  await expect.poll(async () => (await underline()).width).toBe(40);
+
+  await measured.focus();
+  await page.keyboard.press("ArrowLeft");
+  delayed.resolve();
+  await expect(demo).toBeFocused();
+  await expect.poll(async () => (await underline()).position).toBeCloseTo(0.25);
+  await expect.poll(async () => (await underline()).width).toBe(initial.width);
+  await waitForDashboard(page);
+  await expect(page.getByRole("tabpanel")).toHaveAttribute(
+    "id",
+    "simulation-tabpanel",
+  );
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+  expect((await underline()).duration).toBe("0s");
+  await measured.click();
+  await expect(measured).toHaveAttribute("aria-selected", "true");
+  expect((await underline()).position).toBeCloseTo(0.75);
+});
+
 test("shows refresh failure without silently losing previous values, then recovers", async ({
   page,
 }) => {
