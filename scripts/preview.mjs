@@ -17,7 +17,13 @@ createServer(async (request, response) => {
     const path = decodeURIComponent(
       new URL(request.url, "http://localhost").pathname,
     );
-    const file = resolve(root, `.${path === "/" ? "/index.html" : path}`);
+    const page =
+      path === "/"
+        ? "/index.html"
+        : path === "/settings" || path === "/settings/"
+          ? "/settings.html"
+          : path;
+    const file = resolve(root, `.${page}`);
     if (!file.startsWith(root + sep)) throw new Error("invalid path");
     const bytes = await readFile(file);
     response.writeHead(200, {

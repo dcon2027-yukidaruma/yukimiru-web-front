@@ -76,6 +76,13 @@ test("loads simulation data, displays origin, calibration, uncertainty and chart
   await expect(sourceTabs.getByRole("tab")).toHaveCount(2);
   await expect(page.getByText("データの種類")).toHaveCount(0);
   await expect(page.locator(".mode-notice")).toHaveCount(0);
+  await expect(page.getByText("データ更新あり", { exact: true })).toHaveCount(
+    0,
+  );
+  await expect(page.getByRole("heading", { name: "データの出典" })).toHaveCount(
+    0,
+  );
+  await expect(page.getByText("出典について")).toHaveCount(0);
   await expect(
     sourceTabs.getByRole("tab", { name: "デモ・再生" }),
   ).toHaveAttribute("aria-selected", "true");
@@ -90,7 +97,10 @@ test("loads simulation data, displays origin, calibration, uncertainty and chart
     page.getByText("安全性を保証するものではありません。"),
   ).toBeVisible();
   await expect(
-    page.getByText("仮定の予報シナリオ（デモ）").first(),
+    page.locator(".candidate-detail").getByText("出典", { exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.locator(".candidate-detail").getByText("不確実性"),
   ).toBeVisible();
   await expect(page.getByText("候補（試作）").first()).toBeVisible();
   const days = page
@@ -113,6 +123,10 @@ test("loads simulation data, displays origin, calibration, uncertainty and chart
   await expect(page.getByRole("img", { name: /計測値グラフ/ })).toBeVisible();
   await page.getByText(/記録の一覧を見る/).click();
   await expect(page.getByRole("table")).toBeVisible();
+  await expect(
+    page.getByRole("columnheader", { name: "計測日時", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText(/JST/)).toHaveCount(0);
   const temp = page.getByLabel("グラフの項目");
   await temp.selectOption("hx711_10kg:counts");
   await expect(page.getByRole("img", { name: /ロードセル/ })).toBeVisible();
@@ -303,16 +317,42 @@ async function mockDepthData(page: Page) {
   };
 }
 
-async function openDepthSettings(page: Page) {
-  const settings = page.locator(".roof-depth-settings");
+function sourceTab(source: Source) {
+  return source === "simulation" ? "デモ・再生" : "実測";
+}
+
+async function openDepthSettings(page: Page, source: Source = "simulation") {
+  if (!new URL(page.url()).pathname.startsWith("/settings")) {
+    const link = page.getByRole("link", { name: "積雪深の設定", exact: true });
+    await expect(link).toBeVisible();
+    await link.click();
+    await expect(page).toHaveURL(/\/settings\//);
+  }
+  await expect(
+    page.getByRole("heading", { name: "設定", exact: true }),
+  ).toBeVisible();
+  const settings = page.getByRole("region", {
+    name: sourceTab(source),
+    exact: true,
+  });
   await expect(settings).toBeVisible();
-  if ((await settings.getAttribute("open")) === null)
-    await settings.locator("summary").click();
   return settings;
 }
 
-async function saveDepthCalibration(page: Page, referenceDistance: number) {
-  const settings = await openDepthSettings(page);
+async function returnToDashboard(page: Page, source: Source = "simulation") {
+  await page.getByRole("link", { name: "概要", exact: true }).click();
+  await expect(page).toHaveURL(/\/(?:#main)?$/);
+  const tab = page.getByRole("tab", { name: sourceTab(source) });
+  if ((await tab.getAttribute("aria-selected")) !== "true") await tab.click();
+  await waitForDashboard(page);
+}
+
+async function saveDepthCalibration(
+  page: Page,
+  referenceDistance: number,
+  source: Source = "simulation",
+) {
+  const settings = await openDepthSettings(page, source);
   await settings
     .getByLabel("無積雪時の基準距離（cm）")
     .fill(String(referenceDistance));
@@ -321,6 +361,7 @@ async function saveDepthCalibration(page: Page, referenceDistance: number) {
   await expect(settings.getByRole("status")).toContainText(
     "設定を保存しました",
   );
+  await returnToDashboard(page, source);
   await expect(page.locator(".roof-model-label strong")).toHaveText("計測待ち");
 }
 
@@ -342,7 +383,7 @@ async function expectUnavailableDepth(page: Page, label: string) {
   );
 }
 
-test("3D roof snow uses actual distance, WASM, camera controls and schematic sensors", async ({
+test("3D roof snow uses actual distance, WASM, and camera controls", async ({
   page,
 }) => {
   const publish = await mockDepthData(page);
@@ -355,6 +396,7 @@ test("3D roof snow uses actual distance, WASM, camera controls and schematic sen
   await expectUnavailableDepth(page, "未校正");
   await expect(page.getByText("仮想積雪（デモ）")).toHaveCount(0);
   await expect(page.getByLabel("仮の積雪深")).toHaveCount(0);
+  await expect(page.getByText(/ドラッグやスワイプで回転/)).toHaveCount(0);
 
   const settings = await openDepthSettings(page);
   const baseline = settings.getByLabel("無積雪時の基準距離（cm）");
@@ -366,7 +408,9 @@ test("3D roof snow uses actual distance, WASM, camera controls and schematic sen
       (element: HTMLInputElement) => element.validity.valid,
     ),
   ).toBe(false);
-  await expectUnavailableDepth(page, "未校正");
+  await expect(
+    settings.getByRole("button", { name: "設定を削除" }),
+  ).toHaveCount(0);
   await saveDepthCalibration(page, 120);
   await expectUnavailableDepth(page, "計測待ち");
 
@@ -411,19 +455,16 @@ test("3D roof snow uses actual distance, WASM, camera controls and schematic sen
   await publish(depthDashboard("simulation", 30));
   await expectSnowDepth(page, "90");
 
-  await page.getByRole("button", { name: "センサー配置" }).click();
+  await expect(page.getByRole("button", { name: /センサー配置/ })).toHaveCount(
+    0,
+  );
   await expect(
     page.getByRole("heading", { name: "センサーと計測装置" }),
-  ).toBeVisible();
+  ).toHaveCount(0);
   await expect(page.getByText("配置イメージ", { exact: false })).toHaveCount(0);
   await expect(page.getByText("模式図", { exact: false })).toHaveCount(0);
-  await page.getByLabel("装置を選ぶ").selectOption("hx711_10kg");
-  await expect(page.locator(".roof-marker-detail")).toContainText(
-    "ロードセル 10kg用",
-  );
-  await page.locator("[data-roof-marker='pi']").click();
-  await expect(page.getByLabel("装置を選ぶ")).toHaveValue("pi");
-  await page.getByRole("button", { name: "積雪深", exact: true }).click();
+  await expect(page.getByLabel("装置を選ぶ")).toHaveCount(0);
+  await expect(page.locator("[data-roof-marker]")).toHaveCount(0);
   await expectSnowDepth(page, "90");
 });
 
@@ -442,13 +483,15 @@ test("roof calibration persists across reloads, stays source-specific and can be
   await expect(
     (await openDepthSettings(page)).getByLabel("無積雪時の基準距離（cm）"),
   ).toHaveValue("100");
-  await page.getByRole("tab", { name: "実測" }).click();
+  await returnToDashboard(page, "measured");
   await waitForDashboard(page);
   await expectUnavailableDepth(page, "未校正");
   await expect(
-    (await openDepthSettings(page)).getByLabel("無積雪時の基準距離（cm）"),
+    (await openDepthSettings(page, "measured")).getByLabel(
+      "無積雪時の基準距離（cm）",
+    ),
   ).toHaveValue("");
-  await saveDepthCalibration(page, 80);
+  await saveDepthCalibration(page, 80, "measured");
   await publish(depthDashboard("measured", 30));
   await expectSnowDepth(page, "50");
   await page.getByRole("tab", { name: "デモ・再生" }).click();
@@ -458,6 +501,7 @@ test("roof calibration persists across reloads, stays source-specific and can be
   )
     .getByRole("button", { name: "設定を削除" })
     .click();
+  await returnToDashboard(page);
   await expectUnavailableDepth(page, "未校正");
   await page.reload();
   await waitForDashboard(page);
@@ -491,6 +535,9 @@ test("3D gracefully falls back and retries unavailable WASM", async ({
   ).toBeVisible();
   await expect(page.locator(".roof-model-label strong")).toHaveText("75 cm");
   await expect(
+    page.getByRole("link", { name: "積雪深の設定", exact: true }),
+  ).toBeVisible();
+  await expect(
     (await openDepthSettings(page)).getByLabel("無積雪時の基準距離（cm）"),
   ).toBeVisible();
 });
@@ -500,11 +547,6 @@ test("automatically refreshes the displayed data after an ingestion notification
   request,
 }, testInfo) => {
   const actualStream = testInfo.project.name === "e2e";
-  const streamResponse = actualStream
-    ? page.waitForResponse(
-        (result) => result.url().includes("/api/v1/events?") && result.ok(),
-      )
-    : undefined;
   await page.goto("/");
   await waitForDashboard(page);
   const temperature = page.locator(".feature-shelf dd").first();
@@ -512,6 +554,12 @@ test("automatically refreshes the displayed data after an ingestion notification
   const nextTemperature = initialTemperature.includes("33.3") ? 34.4 : 33.3;
   // Integration uses a fixed historical fixture, so a fresh initial reading is
   // supplied below when waiting for the calibrated data.
+  if (actualStream) await openDepthSettings(page);
+  const streamResponse = actualStream
+    ? page.waitForResponse(
+        (result) => result.url().includes("/api/v1/events?") && result.ok(),
+      )
+    : undefined;
   if (actualStream) await saveDepthCalibration(page, 100);
 
   if (streamResponse) {

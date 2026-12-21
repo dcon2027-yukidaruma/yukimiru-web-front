@@ -1,6 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
 import * as THREE from "three";
-import { roofMarkers } from "../../lib/roof-scenario";
 import { mountRoofScene } from "../../app/roof-scene";
 import {
   buildHouseModel,
@@ -65,13 +64,7 @@ test("scene renders generated buffers, handles context and async failure, operat
     },
   );
   const host = document.createElement("div");
-  const overlay = document.createElement("div");
-  for (const marker of roofMarkers) {
-    const button = document.createElement("button");
-    button.dataset.roofMarker = marker.id;
-    overlay.append(button);
-  }
-  document.body.append(host, overlay);
+  document.body.append(host);
   const mesh = {
     positions: new Float32Array([0, 4, 0, 1, 4, 0, 0, 4, 1]),
     normals: new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0]),
@@ -80,19 +73,20 @@ test("scene renders generated buffers, handles context and async failure, operat
   vi.mocked(generateSnowMesh).mockResolvedValue(mesh);
   const onSnowError = vi.fn();
   const onUnavailable = vi.fn();
-  const scene = mountRoofScene(host, overlay, onSnowError, onUnavailable);
+  const scene = mountRoofScene(host, onSnowError, onUnavailable);
   expect(host.querySelector("canvas")).toBeTruthy();
   expect(host.dataset.snowDepth).toBe("unavailable");
-  scene.view("snow", null, "pi");
+  scene.view(null);
   expect(generateSnowMesh).not.toHaveBeenCalled();
-  scene.view("snow", 40, "pi");
+  scene.view(40);
   await vi.waitFor(() => expect(host.dataset.snowDepth).toBe("40"));
   expect(generateSnowMesh).toHaveBeenCalledWith({
     ...roofDimensions,
     depthMeters: 0.4,
     resolution: 48,
   });
-  scene.view("sensors", 40, "hc_sr04");
+  scene.view(40);
+  expect(generateSnowMesh).toHaveBeenCalledOnce();
   for (const action of [
     "left",
     "right",
@@ -103,21 +97,19 @@ test("scene renders generated buffers, handles context and async failure, operat
     "reset",
   ] as const)
     scene.camera(action);
-  const marker = overlay.firstChild as HTMLElement;
-  expect(marker.style.left).toContain("%");
-  scene.view("sensors", 40, "pi");
+  expect(host.dataset.snowDepth).toBe("40");
   vi.mocked(generateSnowMesh).mockRejectedValueOnce(
     new Error("WASM not available"),
   );
-  scene.view("snow", 80, "pi");
+  scene.view(80);
   await vi.waitFor(() => expect(onSnowError).toHaveBeenCalledWith(true));
   expect(host.dataset.snowDepth).toBe("unavailable");
-  scene.view("snow", 80, "pi");
+  scene.view(80);
   await vi.waitFor(() => expect(host.dataset.snowDepth).toBe("80"));
-  scene.view("snow", 0, "pi");
+  scene.view(0);
   expect(host.dataset.snowDepth).toBe("0");
   expect(onSnowError).toHaveBeenLastCalledWith(false);
-  scene.view("snow", null, "pi");
+  scene.view(null);
   expect(host.dataset.snowDepth).toBe("unavailable");
   let finish: (value: typeof mesh) => void;
   vi.mocked(generateSnowMesh).mockImplementationOnce(
@@ -126,10 +118,11 @@ test("scene renders generated buffers, handles context and async failure, operat
         finish = resolve;
       }),
   );
-  scene.view("snow", 100, "pi");
-  scene.view("sensors", 100, "pi");
+  scene.view(100);
+  scene.view(null);
   finish!(mesh);
   await Promise.resolve();
+  expect(host.dataset.snowDepth).toBe("unavailable");
   (host.querySelector("canvas") as HTMLCanvasElement).dispatchEvent(
     new Event("webglcontextlost"),
   );

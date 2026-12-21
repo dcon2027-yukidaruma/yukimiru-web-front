@@ -9,7 +9,7 @@ import {
 import { afterEach, expect, test, vi } from "vitest";
 import { emptyDashboard, fixture } from "../fixtures";
 import { RoofVisual } from "../../app/roof-visual";
-import { roofDepth, markerStatus, roofMarkers } from "../../lib/roof-scenario";
+import { roofDepth } from "../../lib/roof-scenario";
 import { storeRoofCalibration } from "../../lib/roof-calibration";
 import {
   calculateSnowDepth,
@@ -23,7 +23,6 @@ const fake = vi.hoisted(() => {
   const mountRoofScene = vi.fn<
     (
       host: HTMLElement,
-      overlay: HTMLElement,
       onSnowError: (failed: boolean) => void,
       onUnavailable: () => void,
     ) => { view: typeof view; camera: typeof camera; dispose: typeof dispose }
@@ -54,7 +53,7 @@ function fixedClock() {
   vi.setSystemTime(new Date("2026-12-21T00:03:05.000Z"));
 }
 
-test("depth statuses and marker status retain data provenance", () => {
+test("depth statuses retain data provenance", () => {
   fixedClock();
   for (const [status, label] of [
     ["unconfigured", "未校正"],
@@ -70,21 +69,9 @@ test("depth statuses and marker status retain data provenance", () => {
   expect(roofDepth(calculateSnowDepth(fixture, calibration, false)).label).toBe(
     "40 cm",
   );
-  expect(markerStatus(roofMarkers[0], null, false).state).toBe("missing");
-  expect(
-    markerStatus(roofMarkers[0], emptyDashboard("measured"), false).state,
-  ).toBe("missing");
-  expect(markerStatus(roofMarkers[0], fixture, true).state).toBe("neutral");
-  expect(
-    markerStatus(roofMarkers[0], { ...fixture, stale: true }, false).state,
-  ).toBe("neutral");
-  expect(markerStatus(roofMarkers[0], fixture, false).state).toBe("ok");
-  expect(markerStatus(roofMarkers[1], fixture, false).state).toBe(
-    "uncalibrated",
-  );
 });
 
-test("calculated snow, camera keyboard and sensor marker selection", async () => {
+test("calculated snow and camera controls without sensor placement or inline settings", async () => {
   fixedClock();
   storeRoofCalibration("simulation", calibration);
   vi.stubGlobal("WebGL2RenderingContext", class {});
@@ -97,7 +84,13 @@ test("calculated snow, camera keyboard and sensor marker selection", async () =>
   expect(screen.getAllByText("40 cm")).toHaveLength(2);
   expect(screen.getByText("判定不可")).toBeTruthy();
   expect(screen.queryByLabelText("仮の積雪深")).toBeNull();
-  await waitFor(() => expect(fake.view).toHaveBeenCalledWith("snow", 40, "pi"));
+  expect(screen.queryByRole("button", { name: /センサー配置/ })).toBeNull();
+  expect(screen.queryByRole("group", { name: "3Dの表示内容" })).toBeNull();
+  expect(screen.queryByLabelText("無積雪時の基準距離（cm）")).toBeNull();
+  expect(
+    screen.getByRole("link", { name: "積雪深の設定" }).getAttribute("href"),
+  ).toBe("/settings/");
+  await waitFor(() => expect(fake.view).toHaveBeenCalledWith(40));
   const next = {
     ...fixture,
     latest: {
@@ -110,7 +103,7 @@ test("calculated snow, camera keyboard and sensor marker selection", async () =>
   };
   rerender(<RoofVisual source="simulation" data={next} disconnected={false} />);
   expect(screen.getAllByText("30 cm")).toHaveLength(2);
-  expect(fake.view).toHaveBeenLastCalledWith("snow", 30, "pi");
+  expect(fake.view).toHaveBeenLastCalledWith(30);
   for (const [title, action] of [
     ["左へ回転", "left"],
     ["右へ回転", "right"],
@@ -134,23 +127,14 @@ test("calculated snow, camera keyboard and sensor marker selection", async () =>
     "Escape",
   ])
     fireEvent.keyDown(viewport, { key });
-  fireEvent.click(screen.getByRole("button", { name: "センサー配置（参考）" }));
-  expect(screen.getByText("計測データあり")).toBeTruthy();
-  fireEvent.change(screen.getByLabelText("装置を選ぶ"), {
-    target: { value: "hx711_10kg" },
-  });
-  expect(fake.view).toHaveBeenLastCalledWith("sensors", 30, "hx711_10kg");
-  fireEvent.click(screen.getByRole("button", { name: "気温・湿度" }));
-  expect(fake.view).toHaveBeenLastCalledWith("sensors", 30, "am2302");
-  fireEvent.keyDown(screen.getByRole("button", { name: "気温・湿度" }), {
+  fireEvent.keyDown(viewport.querySelector(".roof-canvas")!, {
     key: "ArrowUp",
   });
-  fireEvent.click(screen.getByRole("button", { name: "積雪深" }));
-  expect(fake.view).toHaveBeenLastCalledWith("snow", 30, "am2302");
-  const onSnowError = fake.mountRoofScene.mock.calls[0][2];
+  expect(fake.camera).toHaveBeenLastCalledWith("reset");
+  const onSnowError = fake.mountRoofScene.mock.calls[0][1];
   act(() => onSnowError(true));
   expect(screen.getByText(/積雪の描画を読み込めません/)).toBeTruthy();
-  const onUnavailable = fake.mountRoofScene.mock.calls[0][3];
+  const onUnavailable = fake.mountRoofScene.mock.calls[0][2];
   act(() => onUnavailable());
   expect(screen.getByText(/この環境では3D表示を利用できません/)).toBeTruthy();
   unmount();
@@ -174,8 +158,7 @@ test("missing WebGL retains the measured depth status", async () => {
   fireEvent.keyDown(screen.getByRole("group", { name: /家の3Dモデル/ }), {
     key: "ArrowLeft",
   });
-  fireEvent.click(screen.getByRole("button", { name: "センサー配置（参考）" }));
-  expect(screen.getAllByText("未取得", { exact: true })).toHaveLength(2);
+  expect(screen.queryByRole("button", { name: /センサー配置/ })).toBeNull();
 });
 
 test("a browser with a WebGL API but no working context falls back", async () => {
@@ -189,28 +172,21 @@ test("a browser with a WebGL API but no working context falls back", async () =>
   ).toBeTruthy();
 });
 
-test("settings persist per source, wait for a new observation, and can be cleared", async () => {
+test("stored calibration is source-specific and depth reflects new observations or removal", async () => {
   fixedClock();
   vi.stubGlobal("WebGL2RenderingContext", class {});
   const { rerender, unmount } = render(
     <RoofVisual source="simulation" data={fixture} disconnected={false} />,
   );
-  await waitFor(() =>
-    expect(fake.view).toHaveBeenCalledWith("snow", null, "pi"),
-  );
-  fireEvent.click(screen.getByText("積雪深の設定"));
-  expect(
-    (screen.getByLabelText("無積雪時の基準距離（cm）") as HTMLInputElement)
-      .value,
-  ).toBe("");
-  fireEvent.change(screen.getByLabelText("無積雪時の基準距離（cm）"), {
-    target: { value: "42" },
+  await waitFor(() => expect(fake.view).toHaveBeenCalledWith(null));
+  act(() => {
+    storeRoofCalibration("simulation", {
+      ...calibration,
+      calibratedAt: new Date().toISOString(),
+    });
   });
-  fireEvent.click(screen.getByLabelText("センサーの向きと基準距離を確認済み"));
-  fireEvent.click(screen.getByRole("button", { name: "保存する" }));
-  expect(screen.getByText(/設定を保存しました/)).toBeTruthy();
   expect(screen.getAllByText("計測待ち")).toHaveLength(2);
-  expect(fake.view).toHaveBeenLastCalledWith("snow", null, "pi");
+  expect(fake.view).toHaveBeenLastCalledWith(null);
   const observation = {
     ...fixture,
     latest: { ...fixture.latest!, observed_at: "2026-12-21T00:03:06.000Z" },
@@ -220,11 +196,11 @@ test("settings persist per source, wait for a new observation, and can be cleare
     <RoofVisual source="simulation" data={observation} disconnected={false} />,
   );
   expect(screen.getAllByText("40 cm")).toHaveLength(2);
-  expect(fake.view).toHaveBeenLastCalledWith("snow", 40, "pi");
+  expect(fake.view).toHaveBeenLastCalledWith(40);
   rerender(
     <RoofVisual source="simulation" data={observation} disconnected={true} />,
   );
-  expect(fake.view).toHaveBeenLastCalledWith("snow", null, "pi");
+  expect(fake.view).toHaveBeenLastCalledWith(null);
   unmount();
   const measured = render(
     <RoofVisual
@@ -233,25 +209,15 @@ test("settings persist per source, wait for a new observation, and can be cleare
       disconnected={false}
     />,
   );
-  expect(
-    (screen.getByLabelText("無積雪時の基準距離（cm）") as HTMLInputElement)
-      .value,
-  ).toBe("");
+  expect(screen.getByText("未設定")).toBeTruthy();
   measured.unmount();
   render(
     <RoofVisual source="simulation" data={observation} disconnected={false} />,
   );
-  expect(
-    (screen.getByLabelText("無積雪時の基準距離（cm）") as HTMLInputElement)
-      .value,
-  ).toBe("42");
-  fireEvent.click(screen.getByText("積雪深の設定"));
-  fireEvent.click(screen.getByRole("button", { name: "設定を削除" }));
-  expect(screen.getByText("設定を削除しました。")).toBeTruthy();
-  expect(
-    (screen.getByLabelText("無積雪時の基準距離（cm）") as HTMLInputElement)
-      .value,
-  ).toBe("");
+  expect(screen.getByText("42 cm")).toBeTruthy();
+  act(() => storeRoofCalibration("simulation", null));
+  expect(screen.getByText("未設定")).toBeTruthy();
+  expect(screen.getAllByText("未校正")).toHaveLength(2);
 });
 
 test("invalid stored calibration and blocked browser storage cannot produce a depth", async () => {
@@ -278,38 +244,5 @@ test("invalid stored calibration and blocked browser storage cannot produce a de
     });
   act(() => window.dispatchEvent(new Event("storage")));
   get.mockRestore();
-  fireEvent.click(screen.getByText("積雪深の設定"));
-  const form = screen
-    .getByRole("button", { name: "保存する" })
-    .closest("form")!;
-  fireEvent.submit(form);
-  expect(
-    screen.getByText("基準距離と設置方向を確認してください。"),
-  ).toBeTruthy();
-  fireEvent.change(screen.getByLabelText("無積雪時の基準距離（cm）"), {
-    target: { value: "42" },
-  });
-  fireEvent.click(screen.getByLabelText("センサーの向きと基準距離を確認済み"));
-  const set = vi
-    .spyOn(Storage.prototype, "setItem")
-    .mockImplementationOnce(() => {
-      throw new Error("blocked");
-    });
-  fireEvent.submit(form);
-  set.mockRestore();
-  expect(
-    screen.getByText("このブラウザーに設定を保存できませんでした。"),
-  ).toBeTruthy();
-  fireEvent.submit(form);
-  expect(screen.getByText(/設定を保存しました/)).toBeTruthy();
-  const remove = vi
-    .spyOn(Storage.prototype, "removeItem")
-    .mockImplementationOnce(() => {
-      throw new Error("blocked");
-    });
-  fireEvent.click(screen.getByRole("button", { name: "設定を削除" }));
-  remove.mockRestore();
-  expect(
-    screen.getByText("このブラウザーの設定を削除できませんでした。"),
-  ).toBeTruthy();
+  expect(screen.getAllByText("未校正")).toHaveLength(2);
 });

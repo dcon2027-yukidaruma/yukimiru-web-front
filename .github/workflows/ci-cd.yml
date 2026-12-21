@@ -183,6 +183,8 @@ jobs:
         run: |
           curl --fail --silent --show-error --retry 5 --retry-all-errors https://yukimiru.iy0306.com/ -o "$RUNNER_TEMP/site.html"
           grep -q 'ユキミル' "$RUNNER_TEMP/site.html"
+          curl --fail --silent --show-error --retry 5 --retry-all-errors https://yukimiru.iy0306.com/settings/ -o "$RUNNER_TEMP/settings.html"
+          grep -q '積雪深の設定' "$RUNNER_TEMP/settings.html"
           curl --fail --silent --show-error --retry 5 --retry-all-errors https://yukimiru.iy0306.com/wasm/roof_snow.wasm -D "$RUNNER_TEMP/roof_snow.headers" -o "$RUNNER_TEMP/roof_snow.wasm"
           grep -qi '^content-type: application/wasm' "$RUNNER_TEMP/roof_snow.headers"
           cmp out/wasm/roof_snow.wasm "$RUNNER_TEMP/roof_snow.wasm"

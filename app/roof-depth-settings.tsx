@@ -3,20 +3,18 @@
 import { useState, type FormEvent } from "react";
 import { Button } from "@openameba/spindle-ui/Button";
 import { deviceId, type Source } from "../lib/dashboard";
-import { storeRoofCalibration } from "../lib/roof-calibration";
 import {
-  parseSnowDepthCalibration,
-  type SnowDepthCalibration,
-} from "../lib/snow-depth";
+  storeRoofCalibration,
+  useRoofCalibration,
+} from "../lib/roof-calibration";
+import { parseSnowDepthCalibration } from "../lib/snow-depth";
 
-export function RoofDepthSettings({
-  source,
-  calibration,
-}: {
-  source: Source;
-  calibration: SnowDepthCalibration | null;
-}) {
+export function RoofDepthSettings({ source }: { source: Source }) {
+  const calibration = useRoofCalibration(source);
   const [message, setMessage] = useState("");
+  const label = source === "measured" ? "実測" : "デモ・再生";
+  const headingId = `${source}-calibration-heading`;
+  const distanceId = `${source}-reference-distance`;
 
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -50,19 +48,19 @@ export function RoofDepthSettings({
   }
 
   return (
-    <details className="roof-depth-settings">
-      <summary>積雪深の設定</summary>
+    <section className="roof-depth-settings" aria-labelledby={headingId}>
+      <div className="roof-calibration-heading">
+        <h3 id={headingId}>{label}</h3>
+        <span className={`badge ${calibration ? "ok" : "neutral"}`}>
+          {calibration ? "設定済み" : "未設定"}
+        </span>
+      </div>
       <form key={calibration?.calibratedAt ?? source} onSubmit={save}>
-        <p>
-          鉛直下向きに固定したHC-SR04から、雪のない屋根面までの距離を実測して入力します。
-        </p>
-        <label htmlFor="roof-reference-distance">
-          無積雪時の基準距離（cm）
-        </label>
+        <label htmlFor={distanceId}>無積雪時の基準距離（cm）</label>
         <input
           type="number"
           inputMode="decimal"
-          id="roof-reference-distance"
+          id={distanceId}
           name="referenceDistanceCm"
           min="2"
           max="400"
@@ -74,10 +72,6 @@ export function RoofDepthSettings({
           <input type="checkbox" name="vertical" required />
           センサーの向きと基準距離を確認済み
         </label>
-        <p>
-          このブラウザーの{source === "measured" ? "実測" : "デモ・再生"}
-          用設定です。保存後の計測から反映します。
-        </p>
         <div className="roof-calibration-actions">
           <Button type="submit" size="medium" variant="contained">
             保存する
@@ -95,6 +89,6 @@ export function RoofDepthSettings({
         </div>
       </form>
       {message && <p role="status">{message}</p>}
-    </details>
+    </section>
   );
 }

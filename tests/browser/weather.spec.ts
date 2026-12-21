@@ -43,10 +43,11 @@ test("shows a real forecast separately from the selected sensor source on mobile
   await expect(days.nth(1)).toContainText("0 cm");
   await expect(days.nth(2)).toContainText("天気不明");
   await expect(days.nth(2)).toContainText("― cm");
-  await expect(region.getByText(/9:00 JST 取得/)).toBeVisible();
+  await expect(region.getByText(/9:00 取得/)).toBeVisible();
+  await expect(region.getByText(/JST|Open-Meteo/)).toHaveCount(0);
   await expect(
-    region.getByRole("link", { name: "Open-Meteo" }),
-  ).toHaveAttribute("href", weatherFixture.source_url);
+    region.getByRole("link", { name: "気象予報の出典" }),
+  ).toHaveAttribute("href", "/settings/#data-sources");
   await page.setViewportSize({ width: 375, height: 812 });
   const shelf = region.getByRole("list");
   expect(
@@ -66,6 +67,15 @@ test("shows a real forecast separately from the selected sensor source on mobile
   await page.getByRole("tab", { name: "実測" }).click();
   await expect(region.getByRole("listitem")).toHaveCount(7);
   await expect(region.getByText("新潟県長岡市周辺")).toBeVisible();
+  await region.getByRole("link", { name: "気象予報の出典" }).click();
+  await expect(page).toHaveURL(/\/settings\/#data-sources$/);
+  const dataSources = page.getByRole("region", { name: "データの出典" });
+  await expect(
+    dataSources.getByRole("link", { name: "Open-Meteo" }),
+  ).toHaveAttribute("href", weatherFixture.source_url);
+  await expect(
+    dataSources.getByRole("link", { name: "CC BY 4.0" }),
+  ).toBeVisible();
 });
 
 test("marks stale and unavailable forecasts, retries automatically, and updates a fresh forecast", async ({
