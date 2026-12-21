@@ -5,7 +5,7 @@ import { promisify } from "node:util";
 import { createTestHarness } from "wrangler";
 
 export const worker = createTestHarness({
-  workers: [{ configPath: "wrangler.jsonc" }],
+  workers: [{ configPath: "wrangler.jsonc", vars: { HISTORY_BACKEND: "r2" } }],
 });
 
 export async function seedReadings(directory: string) {
