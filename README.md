@@ -6,10 +6,11 @@
 
 ## ローカル開発
 
-Node.js 24.15以上、npm、Rustupを使います。3D描画用の雪面メッシュはRust 1.91.1と`wasm32-unknown-unknown`でビルドします。`nvm`を使用する場合は`nvm use`でこのリポジトリの指定バージョンに切り替えます。
+Node.js 24.15以上、npm、Rustupを使います。3DレンダラーはRust 1.91.1と`wasm32-unknown-unknown`でビルドし、wasm-bindgen CLI 0.2.105でブラウザー用バインディングを生成します。`nvm`を使用する場合は`nvm use`でこのリポジトリの指定バージョンに切り替えます。
 
 ```bash
 rustup toolchain install 1.91.1 --profile minimal --target wasm32-unknown-unknown
+cargo +1.91.1 install wasm-bindgen-cli --version 0.2.105 --locked
 npm ci
 cp .env.example .env.local
 npm run dev
@@ -37,12 +38,12 @@ APIのURLを変更するには、`.env.local`の`NEXT_PUBLIC_API_URL`を編集�
 
 ## 3Dの屋根雪
 
-トップページの家の模式図はThree.jsで描画します。ドラッグ、タッチ操作、視点操作ボタンで家屋の周囲を回転・拡大縮小でき、キーボードの矢印、`+`、`-`、`Home`でも操作できます。WebGLが利用できない場合にも、積雪・除雪判断の状態は確認できます。
+トップページの家の模式図はRust製のthree-dをWebAssemblyにコンパイルし、WebGL 2で描画します。ドラッグ、タッチ操作、視点操作ボタンで家屋の周囲を回転・拡大縮小でき、キーボードの矢印、`+`、`-`、`Home`でも操作できます。WebGLが利用できない場合にも、積雪・除雪判断の状態は確認できます。
 
 - 積雪深は、鉛直下向きに固定したHC-SR04の無積雪時の基準距離から最新の計測距離を差し引いて算出します。ナビゲーションの「設定」から設定画面（`/settings/`）を開き、「積雪深の設定」で基準距離（2cmを超え400cm以下）と設置方向を確認し、このブラウザーに保存します。実測とデモ・再生の設定は独立しており、設定の変更・削除ができます。設定後の有効な計測から3D描画を自動更新します。未設定、欠測、古いデータ、計測距離が基準距離を超える場合は数値と雪の描画を保留します。
 - HC-SR04の単一測定点を使った推定積雪深です。音速の温度依存や雪面の反射に起因する誤差があり、屋根全体の積雪分布や荷重を示すものではありません。荷重センサーは未校正のため除雪の必要性は判定できません。
 - 一般住宅の切妻屋根は[模擬屋根仕様](https://github.com/dcon2027-yukidaruma/yukimiru_hardware/blob/main/params/project_spec.yaml)の屋根勾配32°を参考にした模式図です。
-- 推定積雪深に応じた雪面の頂点、法線、頂点インデックスは`rust/roof-snow`のRust WebAssemblyカーネルで生成します。`npm run wasm:build`で生成する`public/wasm/roof_snow.wasm`は静的配信し、リポジトリには成果物を含めません。推定深や表示状態が変わったときとユーザー操作時に描画を更新します。
+- `rust/roof-snow`で家屋・雪面のメッシュ、視点、照明、影、GPU描画を処理します。`npm run wasm:build`で生成する`public/wasm/roof_renderer.wasm`は静的配信し、リポジトリには成果物を含めません。推定積雪深や表示状態が変わったときとユーザー操作時に描画を更新します。視点操作のみでは影を再計算しません。
 
 ## 画面の操作例
 

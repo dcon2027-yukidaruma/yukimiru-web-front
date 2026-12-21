@@ -12,6 +12,7 @@ export default defineConfig([
     "playwright-report/**",
     "test-results/**",
     "rust/roof-snow/target/**",
+    "lib/generated/**",
     "next-env.d.ts",
   ]),
 ]);

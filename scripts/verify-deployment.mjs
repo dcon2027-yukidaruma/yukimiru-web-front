@@ -46,8 +46,8 @@ const checks = [
     headers: { RSC: "1" },
   })),
   {
-    path: "/wasm/roof_snow.wasm",
-    file: "wasm/roof_snow.wasm",
+    path: "/wasm/roof_renderer.wasm",
+    file: "wasm/roof_renderer.wasm",
     contentType: "application/wasm",
   },
   {

@@ -451,12 +451,16 @@ test("3D roof snow uses actual distance, WASM, and camera controls", async ({
   page,
 }) => {
   const publish = await mockDepthData(page);
+  const wasmResponse = page.waitForResponse((response) =>
+    response.url().endsWith("/wasm/roof_renderer.wasm"),
+  );
   await page.goto("/");
   await waitForDashboard(page);
   const viewport = page.getByRole("group", { name: /家の3Dモデル/ });
   const canvas = viewport.locator("canvas");
   await expect(viewport).toHaveAttribute("data-render-state", "ready");
   await expect(canvas).toBeVisible();
+  expect((await wasmResponse).ok()).toBeTruthy();
   await expectUnavailableDepth(page, "未校正");
   await expect(page.getByText("仮想積雪（デモ）")).toHaveCount(0);
   await expect(page.getByLabel("仮の積雪深")).toHaveCount(0);
@@ -478,12 +482,14 @@ test("3D roof snow uses actual distance, WASM, and camera controls", async ({
   await saveDepthCalibration(page, 120);
   await expectUnavailableDepth(page, "計測待ち");
 
-  const wasmResponse = page.waitForResponse((response) =>
-    response.url().endsWith("/wasm/roof_snow.wasm"),
-  );
+  const roofWithoutSnow = await canvas.screenshot();
   await publish(depthDashboard("simulation", 30));
   await expectSnowDepth(page, "90");
-  expect((await wasmResponse).ok()).toBeTruthy();
+  await expect
+    .poll(async () =>
+      Buffer.compare(roofWithoutSnow, await canvas.screenshot()),
+    )
+    .not.toBe(0);
   await expect(page.getByText("判定不可", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "左へ回転" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "右へ回転" })).toHaveCount(0);
@@ -586,13 +592,15 @@ test("3D gracefully falls back and retries unavailable WASM", async ({
   page,
 }) => {
   const publish = await mockDepthData(page);
-  await page.route("**/wasm/roof_snow.wasm", (route) => route.abort());
+  await page.route("**/wasm/roof_renderer.wasm", (route) => route.abort());
   await page.goto("/");
   await waitForDashboard(page);
   await saveDepthCalibration(page, 100);
   await publish(depthDashboard("simulation", 30));
-  await expect(page.getByText(/積雪の描画を読み込めません/)).toBeVisible();
-  await page.unroute("**/wasm/roof_snow.wasm");
+  await expect(
+    page.getByText(/この環境では3D表示を利用できません/),
+  ).toBeVisible();
+  await page.unroute("**/wasm/roof_renderer.wasm");
   await publish(depthDashboard("simulation", 30));
   await expectSnowDepth(page, "70");
   await publish(depthDashboard("simulation", 25));

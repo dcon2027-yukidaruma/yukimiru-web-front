@@ -8,6 +8,7 @@
 *.tsbuildinfo
 next-env.d.ts
 /rust/roof-snow/target/
-/public/wasm/roof_snow.wasm
+/public/wasm/roof_renderer.wasm
+/lib/generated/
 .env*
 !.env.example
