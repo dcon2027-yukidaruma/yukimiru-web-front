@@ -2,27 +2,33 @@ import Link from "next/link";
 
 type Page = "dashboard" | "history" | "settings";
 
-const navigation: { page: Page; href: string; label: string; icon: string }[] =
-  [
-    {
-      page: "dashboard",
-      href: "/",
-      label: "概要",
-      icon: "M3 11 12 3l9 8v10h-7v-7h-4v7H3Z",
-    },
-    {
-      page: "history",
-      href: "/history/",
-      label: "履歴",
-      icon: "M4 3v17h17M7 14l5-5 4 3 5-6",
-    },
-    {
-      page: "settings",
-      href: "/settings/",
-      label: "設定",
-      icon: "M10 3h4l1 3 3 1 3 3-1 2 1 2-3 3-3 1-1 3h-4l-1-3-3-1-3-3 1-2-1-2 3-3 3-1Z",
-    },
-  ];
+const navigation: {
+  page: Page;
+  href: string;
+  label: string;
+  icon: string;
+  filledIcon?: string;
+}[] = [
+  {
+    page: "dashboard",
+    href: "/",
+    label: "概要",
+    icon: "M3 11 12 3l9 8v10h-7v-7h-4v7H3Z",
+  },
+  {
+    page: "history",
+    href: "/history/",
+    label: "履歴",
+    icon: "M7 14l5-5 4 3 5-6",
+    filledIcon: "M7 14l5-5 4 3 5-6v11H7Z",
+  },
+  {
+    page: "settings",
+    href: "/settings/",
+    label: "設定",
+    icon: "M10 3h4l1 3 3 1 3 3-1 2 1 2-3 3-3 1-1 3h-4l-1-3-3-1-3-3 1-2-1-2 3-3 3-1Z M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z",
+  },
+];
 
 export function SiteHeader({ page }: { page: Page }) {
   return (
@@ -60,8 +66,15 @@ export function SiteHeader({ page }: { page: Page }) {
               aria-current={page === item.page ? "page" : undefined}
             >
               <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d={item.icon} />
-                {item.page === "settings" && <circle cx="12" cy="12" r="3" />}
+                {item.page === "history" && <path d="M4 3v17h17" fill="none" />}
+                <path
+                  d={
+                    page === item.page
+                      ? (item.filledIcon ?? item.icon)
+                      : item.icon
+                  }
+                  fillRule="evenodd"
+                />
               </svg>
               <span>{item.label}</span>
             </Link>
