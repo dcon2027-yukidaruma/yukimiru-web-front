@@ -2,9 +2,11 @@
 
 import { useState } from "react";
 import { Button } from "@openameba/spindle-ui/Button";
+import ChevronDown from "@openameba/spindle-ui/Icon/ChevronDown";
 import { Table } from "@openameba/spindle-ui/Table";
 import { MeasurementPage, MeasurementStatus } from "../measurement-page";
 import {
+  formatSensorError,
   formatValue,
   series,
   stateLabels,
@@ -12,8 +14,14 @@ import {
   type SensorState,
   type Source,
 } from "../../lib/dashboard";
-import { formatHistoryTime, historyRecords } from "../../lib/history";
+import {
+  formatHistoryDate,
+  formatHistoryTime,
+  historyRecords,
+} from "../../lib/history";
 import { useDashboard } from "../../lib/use-dashboard";
+import { DatePicker } from "./date-picker";
+import { HistoryPagination } from "./history-pagination";
 import styles from "./history.module.css";
 
 const pageSize = 25;
@@ -58,7 +66,6 @@ export function History({ data }: { data: Dashboard }) {
     start,
     end,
   );
-  const allPoints = historyRecords(data.history, item.sensor, item.key, "", "");
   const values = points.flatMap((point) =>
     point.value === null ? [] : [point.value],
   );
@@ -76,6 +83,9 @@ export function History({ data }: { data: Dashboard }) {
   const pageStart = currentPage * pageSize;
   const visible = filtered.slice(pageStart, pageStart + pageSize);
   const invalidPeriod = !!start && !!end && start > end;
+  const initialDate = formatHistoryDate(
+    data.latest?.observed_at ?? new Date().toISOString(),
+  );
 
   function plot(index: number, value: number) {
     return [
@@ -88,15 +98,6 @@ export function History({ data }: { data: Dashboard }) {
 
   return (
     <div className={styles.history}>
-      <p className={styles.range}>
-        取得済み {allPoints.length}件（最新1,000件まで）
-        {allPoints.length > 0 && (
-          <span>
-            {formatHistoryTime(allPoints[0].date)} –{" "}
-            {formatHistoryTime(allPoints.at(-1)!.date)}
-          </span>
-        )}
-      </p>
       <section className="section" aria-labelledby="history-chart-heading">
         <div className="section-heading">
           <h2 id="history-chart-heading">計測値の推移</h2>
@@ -104,42 +105,41 @@ export function History({ data }: { data: Dashboard }) {
         <div className={styles.filters}>
           <label className={styles.metric}>
             グラフの項目
-            <select
-              value={selected}
-              onChange={(event) => {
-                setSelected(event.target.value);
-                setPage(0);
-              }}
-            >
-              {series.map((metric) => (
-                <option key={metric.id} value={metric.id}>
-                  {metric.title}
-                </option>
-              ))}
-            </select>
+            <span className={styles.selectControl}>
+              <select
+                value={selected}
+                onChange={(event) => {
+                  setSelected(event.target.value);
+                  setPage(0);
+                }}
+              >
+                {series.map((metric) => (
+                  <option key={metric.id} value={metric.id}>
+                    {metric.title}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown aria-hidden="true" focusable="false" />
+            </span>
           </label>
-          <label>
-            開始日
-            <input
-              type="date"
-              value={start}
-              onChange={(event) => {
-                setStart(event.target.value);
-                setPage(0);
-              }}
-            />
-          </label>
-          <label>
-            終了日
-            <input
-              type="date"
-              value={end}
-              onChange={(event) => {
-                setEnd(event.target.value);
-                setPage(0);
-              }}
-            />
-          </label>
+          <DatePicker
+            label="開始日"
+            value={start}
+            initialDate={initialDate}
+            onChange={(value) => {
+              setStart(value);
+              setPage(0);
+            }}
+          />
+          <DatePicker
+            label="終了日"
+            value={end}
+            initialDate={initialDate}
+            onChange={(value) => {
+              setEnd(value);
+              setPage(0);
+            }}
+          />
           {(start || end) && (
             <Button
               variant="outlined"
@@ -262,24 +262,27 @@ export function History({ data }: { data: Dashboard }) {
         </div>
       </section>
       <section className="section" aria-labelledby="history-records-heading">
-        <div className="section-heading">
+        <div className={`section-heading ${styles.recordsHeading}`}>
           <h2 id="history-records-heading">記録の一覧</h2>
           <label className={styles.stateFilter}>
             状態
-            <select
-              value={filter}
-              onChange={(event) => {
-                setFilter(event.target.value as typeof filter);
-                setPage(0);
-              }}
-            >
-              <option value="all">すべて</option>
-              {Object.entries(stateLabels).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
+            <span className={styles.selectControl}>
+              <select
+                value={filter}
+                onChange={(event) => {
+                  setFilter(event.target.value as typeof filter);
+                  setPage(0);
+                }}
+              >
+                <option value="all">すべて</option>
+                {Object.entries(stateLabels).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown aria-hidden="true" focusable="false" />
+            </span>
           </label>
         </div>
         <div className={styles.table}>
@@ -307,7 +310,9 @@ export function History({ data }: { data: Dashboard }) {
                       {stateLabels[point.state]}
                     </span>
                     {point.error && (
-                      <p className={styles.error}>{point.error}</p>
+                      <p className={styles.error}>
+                        {formatSensorError(item.sensor, point.error)}
+                      </p>
                     )}
                   </Table.Cell>
                 </Table.Row>
@@ -319,27 +324,14 @@ export function History({ data }: { data: Dashboard }) {
           )}
         </div>
         {filtered.length > 0 && (
-          <div className={styles.pagination}>
-            <Button
-              variant="outlined"
-              size="medium"
-              disabled={currentPage === 0}
-              onClick={() => setPage(currentPage - 1)}
-            >
-              前へ
-            </Button>
-            <span aria-live="polite">
-              {pageStart + 1}–{pageStart + visible.length} / {filtered.length}件
-            </span>
-            <Button
-              variant="outlined"
-              size="medium"
-              disabled={currentPage + 1 === pages}
-              onClick={() => setPage(currentPage + 1)}
-            >
-              次へ
-            </Button>
-          </div>
+          <HistoryPagination
+            page={currentPage}
+            pages={pages}
+            start={pageStart + 1}
+            end={pageStart + visible.length}
+            total={filtered.length}
+            onPageChange={setPage}
+          />
         )}
       </section>
     </div>

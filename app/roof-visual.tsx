@@ -14,8 +14,6 @@ const cameraControls: {
   title: string;
   symbol: string;
 }[] = [
-  { action: "left", title: "左へ回転", symbol: "↶" },
-  { action: "right", title: "右へ回転", symbol: "↷" },
   { action: "closer", title: "拡大", symbol: "+" },
   { action: "farther", title: "縮小", symbol: "−" },
   { action: "reset", title: "視点を戻す", symbol: "↺" },

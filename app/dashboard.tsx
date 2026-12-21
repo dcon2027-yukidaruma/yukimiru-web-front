@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Icon, TextLink } from "@openameba/spindle-ui";
+import { Icon } from "@openameba/spindle-ui";
 import { RoofVisual } from "./roof-visual";
 import { WeatherForecast } from "./weather-forecast";
 import { MeasurementPage, MeasurementStatus } from "./measurement-page";
@@ -9,6 +9,7 @@ import { useDashboard } from "../lib/use-dashboard";
 import {
   type Dashboard,
   type Source,
+  formatSensorError,
   formatTime,
   formatValue,
   readValue,
@@ -88,7 +89,9 @@ function DashboardContent({ source }: { source: Source }) {
                       ))}
                     </dl>
                     {reading?.error && (
-                      <p className="sensor-error">{reading.error}</p>
+                      <p className="sensor-error">
+                        {formatSensorError(sensor.id, reading.error)}
+                      </p>
                     )}
                     {sensor.note && (
                       <p className="sensor-note">{sensor.note}</p>
@@ -136,15 +139,9 @@ function SnapshotFeature({
           );
         })}
       </dl>
-      <p className="feature-caption">
-        {data.stale || disconnected ? (
-          "前回の計測値です。"
-        ) : (
-          <TextLink variant="subtle" href="#sensors-heading">
-            センサー一覧を見る
-          </TextLink>
-        )}
-      </p>
+      {(data.stale || disconnected) && (
+        <p className="feature-caption">前回の計測値です。</p>
+      )}
     </div>
   );
 }
@@ -190,7 +187,9 @@ function CandidateSection({
                   aria-pressed={selected.date === day.date}
                   onClick={() => setSelectedDate(day.date)}
                 >
-                  <time dateTime={day.date}>{day.date}</time>
+                  <time dateTime={day.date}>
+                    {day.date.replaceAll("-", "/")}
+                  </time>
                   <span
                     className={`badge ${!unavailable && day.status === "candidate" ? "possible" : "warning"}`}
                   >

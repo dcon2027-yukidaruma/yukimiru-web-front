@@ -24,8 +24,8 @@ test("history is a dedicated measurement page in both modes", async ({
   await expect(
     page.getByRole("link", { name: "履歴", exact: true }),
   ).toHaveAttribute("aria-current", "page");
-  await expect(page.getByText(/取得済み [1-9]\d*件/)).toBeVisible();
   await expect(page.getByRole("table")).toBeVisible();
+  await expect(page.getByText(/取得済み [1-9]\d*件/)).toHaveCount(0);
   await expect(
     page.getByRole("columnheader", { name: "取得状態" }),
   ).toBeVisible();
@@ -37,7 +37,9 @@ test("history is a dedicated measurement page in both modes", async ({
   await expect(
     page.getByRole("tab", { name: "実測", exact: true }),
   ).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByText(/取得済み \d+件/)).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "計測値の推移" }),
+  ).toBeVisible();
   await page.getByRole("link", { name: "概要", exact: true }).click();
   await expect(
     page.getByRole("heading", { level: 1, name: "屋根雪のようす" }),
@@ -49,7 +51,7 @@ test("history is a dedicated measurement page in both modes", async ({
     0,
   );
 });
-test("history exposes data range, time, state, missing values and pagination on mobile", async ({
+test("history exposes time, state, missing values and pagination on mobile", async ({
   page,
 }) => {
   const samples = Array.from({ length: 30 }, (_, index) => ({
@@ -68,8 +70,8 @@ test("history exposes data range, time, state, missing values and pagination on 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("/history/");
-  await expect(page.getByText(/取得済み 30件/)).toBeVisible();
   await expect(page.getByRole("img", { name: /計測値グラフ/ })).toBeVisible();
+  await expect(page.getByText(/取得済み 30件/)).toHaveCount(0);
   const table = page.getByRole("table");
   await expect(table.getByRole("row")).toHaveCount(26);
   await expect(table.getByRole("row").nth(1)).toContainText("09:29:00");
@@ -88,8 +90,10 @@ test("history exposes data range, time, state, missing values and pagination on 
     .selectOption("all");
   await page.getByLabel("グラフの項目").selectOption("ds18b20:temperature_c");
   await expect(page.getByText("表示できる履歴がありません。")).toBeVisible();
-  await page.getByLabel("開始日").fill("2026-12-22");
-  await page.getByLabel("終了日").fill("2026-12-21");
+  await page.getByRole("button", { name: "開始日 指定なし" }).click();
+  await page.getByRole("button", { name: "2026年12月22日火曜日" }).click();
+  await page.getByRole("button", { name: "終了日 指定なし" }).click();
+  await page.getByRole("button", { name: "2026年12月21日月曜日" }).click();
   await expect(
     page.getByRole("alert").filter({ hasText: "開始日は終了日以前" }),
   ).toBeVisible();

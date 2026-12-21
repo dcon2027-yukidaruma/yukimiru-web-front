@@ -1,14 +1,6 @@
 .history {
   min-width: 0;
 }
-.range {
-  color: var(--muted);
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-}
-.range span {
-  display: block;
-}
 .stale {
   color: var(--warning-ink);
   font-size: 14px;
@@ -21,26 +13,47 @@
   align-items: end;
   margin-block: 12px 16px;
 }
-.filters label,
-.stateFilter {
+.filters label {
   min-width: 0;
   display: grid;
   gap: 6px;
   color: var(--muted);
   font-size: 13px;
 }
+.history .recordsHeading {
+  align-items: center;
+}
+.stateFilter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
 .metric {
   flex: 1 1 220px;
 }
-.filters input[type="date"] {
+.selectControl {
+  display: block;
+  position: relative;
+  min-width: 0;
+}
+.selectControl select {
+  appearance: none;
+  display: block;
   width: 100%;
-  min-height: 44px;
-  max-width: 100%;
-  background: var(--surface);
-  color: var(--text);
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  padding: 6px 10px;
+  padding-inline-end: 44px;
+}
+.selectControl svg {
+  position: absolute;
+  inset-inline-end: 16px;
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+  pointer-events: none;
 }
 .summary {
   display: grid;
@@ -83,12 +96,57 @@
 }
 .pagination {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 12px;
-  margin-top: 16px;
+  gap: 8px;
+  margin-top: 24px;
   color: var(--muted);
   font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.paginationControls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.paginationControls button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  background: var(--surface);
+  border: 1px solid var(--color-border-medium-emphasis);
+  border-radius: 8px;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1;
+}
+.paginationControls button[aria-current="page"] {
+  border-color: var(--accent);
+  background: var(--accent-surface);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+.paginationControls button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.paginationControls button svg {
+  width: 18px;
+  height: 18px;
+}
+.paginationEllipsis {
+  width: 12px;
+  text-align: center;
+}
+@media (hover: hover) {
+  .paginationControls button:not(:disabled):not([aria-current]):hover {
+    background: var(--color-surface-secondary);
+  }
 }
 @media (max-width: 640px) {
   .filters {
@@ -99,7 +157,7 @@
   .metric {
     grid-column: 1 / -1;
   }
-  .filters button {
+  .filters > button {
     justify-self: start;
     grid-column: 1 / -1;
   }

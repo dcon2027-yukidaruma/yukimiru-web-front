@@ -90,7 +90,7 @@ test("orders and validates records, preserving sensor failures and calibration s
 
 test("renders chart and newest records with gap, date, status and metric filters", () => {
   const { container } = render(<History data={fixture} />);
-  expect(screen.getByText(/取得済み 4件/)).toBeTruthy();
+  expect(screen.queryByText(/取得済み 4件/)).toBeNull();
   expect(screen.getByRole("img", { name: /計測値グラフ/ })).toBeTruthy();
   expect(container.querySelectorAll(".plot-line")).toHaveLength(1);
   const table = within(screen.getByRole("table"));
@@ -112,16 +112,14 @@ test("renders chart and newest records with gap, date, status and metric filters
     target: { value: "am2302:humidity_percent" },
   });
   expect(container.querySelector(".chart-axis.flat")).toBeTruthy();
-  fireEvent.change(screen.getByLabelText("開始日"), {
-    target: { value: "2026-12-22" },
-  });
-  fireEvent.change(screen.getByLabelText("終了日"), {
-    target: { value: "2026-12-21" },
-  });
+  fireEvent.click(screen.getByRole("button", { name: "開始日 指定なし" }));
+  fireEvent.click(screen.getByRole("button", { name: "2026年12月22日火曜日" }));
+  fireEvent.click(screen.getByRole("button", { name: "終了日 指定なし" }));
+  fireEvent.click(screen.getByRole("button", { name: "2026年12月21日月曜日" }));
   expect(screen.getByRole("alert").textContent).toContain("開始日");
   expect(screen.getByText("該当する記録がありません。")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "期間を解除" }));
-  expect((screen.getByLabelText("開始日") as HTMLInputElement).value).toBe("");
+  expect(screen.getByRole("button", { name: "開始日 指定なし" })).toBeTruthy();
   expect(container.querySelectorAll(".plot-dot")).toHaveLength(3);
 });
 
@@ -150,7 +148,7 @@ test("paginates newest first and resets filters", () => {
       .disabled,
   ).toBe(true);
   rerender(<History data={emptyDashboard("measured")} />);
-  expect(screen.getByText(/取得済み 0件/)).toBeTruthy();
+  expect(screen.getByText("該当する記録がありません。")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "次へ" })).toBeNull();
 });
 
@@ -171,7 +169,9 @@ test("dedicated history page loads through shared measurement source", async () 
   expect(
     screen.getByRole("heading", { level: 1, name: "計測の履歴" }),
   ).toBeTruthy();
-  expect(await screen.findByText(/取得済み 4件/)).toBeTruthy();
+  expect(
+    await screen.findByRole("heading", { name: "計測値の推移" }),
+  ).toBeTruthy();
   expect(
     screen.getByText("最新データの取得状況を確認してください。"),
   ).toBeTruthy();
