@@ -31,7 +31,8 @@ export function HistoryPage() {
 }
 
 function HistoryContent({ source }: { source: Source }) {
-  const { data, error } = useDashboard(source);
+  const [period, setPeriod] = useState({ start: "", end: "" });
+  const { data, error } = useDashboard(source, period);
   return (
     <>
       <div className="page-heading">
@@ -45,14 +46,20 @@ function HistoryContent({ source }: { source: Source }) {
               最新データの取得状況を確認してください。
             </p>
           )}
-          <History data={data} />
+          <History data={data} onPeriodChange={setPeriod} />
         </>
       )}
     </>
   );
 }
 
-export function History({ data }: { data: Dashboard }) {
+export function History({
+  data,
+  onPeriodChange,
+}: {
+  data: Dashboard;
+  onPeriodChange?: (period: { start: string; end: string }) => void;
+}) {
   const [selected, setSelected] = useState(series[0].id);
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
@@ -128,6 +135,7 @@ export function History({ data }: { data: Dashboard }) {
             initialDate={initialDate}
             onChange={(value) => {
               setStart(value);
+              onPeriodChange?.({ start: value, end });
               setPage(0);
             }}
           />
@@ -137,6 +145,7 @@ export function History({ data }: { data: Dashboard }) {
             initialDate={initialDate}
             onChange={(value) => {
               setEnd(value);
+              onPeriodChange?.({ start, end: value });
               setPage(0);
             }}
           />
@@ -147,6 +156,7 @@ export function History({ data }: { data: Dashboard }) {
               onClick={() => {
                 setStart("");
                 setEnd("");
+                onPeriodChange?.({ start: "", end: "" });
                 setPage(0);
               }}
             >
@@ -157,6 +167,11 @@ export function History({ data }: { data: Dashboard }) {
         {invalidPeriod && (
           <p role="alert" className={styles.stale}>
             開始日は終了日以前に設定してください。
+          </p>
+        )}
+        {!invalidPeriod && data.history_limited && (
+          <p className={styles.stale}>
+            対象期間の最新1,000件を表示しています。期間を指定すると、それ以前の計測結果も確認できます。
           </p>
         )}
         <ul className={styles.summary} aria-label="計測の集計">

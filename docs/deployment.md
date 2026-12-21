@@ -2,6 +2,10 @@
 
 フロントエンドはNext.jsの静的エクスポートをCloudflare R2に保存し、R2バインディングを持つWorkerを経由して配信します。R2バケットを直接公開する必要はありません。
 
+計測データは別の非公開R2バケット`yukimiru-readings`にAPIサーバーが保存します。履歴ページの取得先はWorkerの`GET /api/v1/history`です。Workerの`READINGS`バインディングでR2のオブジェクトを直接読み出し、Realtime SFUとWebRTC DataChannelで受信した新しい計測結果を合成します。Realtime SFUのApp Secretと計測用R2トークンの設定は[APIの本番運用手順](https://github.com/dcon2027-yukidaruma/yukimiru-web-sv/blob/main/docs/production.md)を参照してください。
+
+履歴APIは`device_id`、`source`、任意の`start`・`end`（日本時間の日付）を受け付けます。1回の取得は最大100件と4MiBを目安に制限し、続きがある場合は`next`を返します。取得済み範囲の続きは`cursor`で取得します。オブジェクトのキーは計測時刻の降順で並ぶため、数値オフセットでページ送りする必要がありません。履歴画面は指定期間の最大1,000件をまとめ、グラフ・集計・状態絞り込み・25件単位の番号付きページネーションをブラウザーで処理します。対象期間に1,000件を超える観測がある場合は期間を狭めると古い観測も取得できます。R2オブジェクトはETag付きのキーでエッジキャッシュを利用します。
+
 ## CloudflareとGitHubの設定
 
 以下のリソースを用意します。
