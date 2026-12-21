@@ -2,22 +2,19 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
-import { formatValue, type Dashboard, type Source } from "../lib/dashboard";
+import {
+  distanceCmMetric,
+  formatValue,
+  type Dashboard,
+  type Source,
+} from "../lib/dashboard";
 import { useRoofCalibration } from "../lib/roof-calibration";
 import { calculateSnowDepth } from "../lib/snow-depth";
 import { roofDepth } from "../lib/roof-scenario";
+import { RoofCameraControls } from "./roof-camera-controls";
 import type { CameraAction, RoofScene } from "./roof-scene";
 import { LoadingStatus, Skeleton } from "./skeleton";
 
-const cameraControls: {
-  action: CameraAction;
-  title: string;
-  symbol: string;
-}[] = [
-  { action: "closer", title: "拡大", symbol: "+" },
-  { action: "farther", title: "縮小", symbol: "−" },
-  { action: "reset", title: "視点を戻す", symbol: "↺" },
-];
 const keyboardControls: Readonly<Record<string, CameraAction>> = {
   ArrowLeft: "left",
   ArrowRight: "right",
@@ -28,6 +25,10 @@ const keyboardControls: Readonly<Record<string, CameraAction>> = {
   "-": "farther",
   Home: "reset",
 };
+
+function formatDistance(value: number): string {
+  return `${formatValue(value, distanceCmMetric.digits)} ${distanceCmMetric.unit}`;
+}
 
 export function RoofVisual({
   data,
@@ -80,6 +81,7 @@ export function RoofVisual({
 
   function handleKeys(event: KeyboardEvent<HTMLDivElement>) {
     if (event.target !== event.currentTarget) return;
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
     const action = keyboardControls[event.key];
     if (action && status === "ready") {
       event.preventDefault();
@@ -87,8 +89,11 @@ export function RoofVisual({
     }
   }
 
-  const measuredDistance = depth.distanceCm;
-  const referenceDistance = calibration?.referenceDistanceCm ?? null;
+  const measuredDistance =
+    depth.distanceCm === null ? "―" : formatDistance(depth.distanceCm);
+  const referenceDistance = calibration
+    ? formatDistance(calibration.referenceDistanceCm)
+    : "未設定";
   const loadingData = !data && !disconnected;
 
   return (
@@ -125,24 +130,10 @@ export function RoofVisual({
                 </p>
               )}
             </div>
-            <div
-              className="roof-camera-controls"
-              role="group"
-              aria-label="3D視点の操作"
-            >
-              {cameraControls.map(({ action, title, symbol }) => (
-                <button
-                  type="button"
-                  key={action}
-                  aria-label={title}
-                  title={title}
-                  disabled={status !== "ready"}
-                  onClick={() => scene.current?.camera(action)}
-                >
-                  {symbol}
-                </button>
-              ))}
-            </div>
+            <RoofCameraControls
+              disabled={status !== "ready"}
+              onCamera={(action) => scene.current?.camera(action)}
+            />
           </div>
         </div>
         <div className="roof-visual-details">
@@ -169,7 +160,12 @@ export function RoofVisual({
               </div>
             </dl>
             {(loadingData || depthMessage) && (
-              <p>{loadingData ? <Skeleton width="90%" /> : depthMessage}</p>
+              <p>
+                {loadingData ? <Skeleton width="90%" /> : depthMessage}
+                {depth.status === "out_of_range" &&
+                  measuredDistance === referenceDistance &&
+                  `差は${formatDistance(10 ** -distanceCmMetric.digits)}未満です。`}
+              </p>
             )}
             <p>荷重センサーが未校正のため、除雪の必要性は判定できません。</p>
           </div>
@@ -178,22 +174,12 @@ export function RoofVisual({
               <div>
                 <dt>超音波の計測距離</dt>
                 <dd>
-                  {loadingData ? (
-                    <Skeleton width="4em" />
-                  ) : measuredDistance === null ? (
-                    "―"
-                  ) : (
-                    `${formatValue(measuredDistance)} cm`
-                  )}
+                  {loadingData ? <Skeleton width="4em" /> : measuredDistance}
                 </dd>
               </div>
               <div>
                 <dt>無積雪時の基準距離</dt>
-                <dd>
-                  {referenceDistance === null
-                    ? "未設定"
-                    : `${formatValue(referenceDistance)} cm`}
-                </dd>
+                <dd>{referenceDistance}</dd>
               </div>
             </dl>
           </div>

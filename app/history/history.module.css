@@ -1,6 +1,18 @@
 .history {
   min-width: 0;
 }
+.historyWindow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.historyWindow p {
+  flex-basis: 100%;
+}
 .stale {
   color: var(--warning-ink);
   font-size: 14px;

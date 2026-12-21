@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { fetchHistoryDashboard } from "../../lib/dashboard";
+import { fetchDashboard, fetchHistoryDashboard } from "../../lib/dashboard";
 import worker from "../../worker/index.js";
 import { fixture } from "../fixtures";
 
@@ -11,6 +11,26 @@ const key = (reading: ReturnType<typeof sample>) =>
 afterEach(() => vi.unstubAllGlobals());
 
 describe("R2 history API", () => {
+  test("only the overview opts out of history, including on a legacy API", async () => {
+    const calls: (string | null)[] = [];
+    vi.stubGlobal("fetch", async (url: URL) => {
+      if (url.pathname === "/api/v1/history")
+        return new Response(null, { status: 404 });
+      const history = url.searchParams.get("history");
+      calls.push(history);
+      return Response.json(
+        history === "0" ? { ...fixture, history: [] } : fixture,
+      );
+    });
+    const signal = new AbortController().signal;
+    const overview = await fetchDashboard("simulation", signal);
+    expect(overview.latest).toEqual(fixture.latest);
+    expect(overview.history).toEqual([]);
+    const records = await fetchHistoryDashboard("simulation", signal, "", "");
+    expect(records.history).toEqual(fixture.history);
+    expect(calls).toEqual(["0", null]);
+  });
+
   test("returns a direct, newest-first cursor page, limited by the JST observation period", async () => {
     const rows = [
       sample("2026-12-21T15:00:00Z"),
