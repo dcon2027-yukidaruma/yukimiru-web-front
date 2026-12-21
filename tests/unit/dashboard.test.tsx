@@ -11,6 +11,7 @@ import { DashboardPage } from "../../app/dashboard";
 import { MeasurementSourceProvider } from "../../app/measurement-page";
 import {
   fetchDashboard,
+  formatSensorError,
   formatTime,
   formatValue,
   historyPoints,
@@ -58,6 +59,32 @@ const renderDashboard = () =>
   );
 
 describe("payload and formatting", () => {
+  test("explains water distance sensor errors without exposing raw diagnostics", () => {
+    for (const [error, message] of [
+      [
+        "no complete SEN0598 frame received in 3 seconds",
+        "センサーから正常な応答がありません。",
+      ],
+      [
+        "SEN0598 frame header mismatch",
+        "センサーから受信したデータに異常があります。",
+      ],
+      [
+        "SEN0598 checksum mismatch",
+        "センサーから受信したデータに異常があります。",
+      ],
+      [
+        "SEN0598 distance out of range (20–3000 mm)",
+        "測定距離がセンサーの測定範囲外です。",
+      ],
+      ["UART disconnected", "センサーと通信できません。"],
+      ["serial port unavailable", "センサーの計測値を取得できませんでした。"],
+    ]) {
+      expect(formatSensorError("uart", error)).toBe(message);
+    }
+    expect(formatSensorError("ds18b20", "CRC error")).toBe("CRC error");
+  });
+
   test("validates selected mode and device, sample timestamps, values and state", () => {
     expect(parseDashboard(fixture, "roof-01", "simulation")).toBe(fixture);
     expect(
@@ -226,9 +253,12 @@ describe("dashboard interactions", () => {
     );
     renderDashboard();
     expect(await screen.findByText("降雪が少ない仮定です。")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /2026-12-22/ }));
+    expect(screen.getByText("2026/12/22").getAttribute("datetime")).toBe(
+      "2026-12-22",
+    );
+    fireEvent.click(screen.getByRole("button", { name: /2026\/12\/22/ }));
     expect(screen.getByText("必要な情報がありません。")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /2026-12-21/ }));
+    fireEvent.click(screen.getByRole("button", { name: /2026\/12\/21/ }));
     expect(screen.getByText("降雪が少ない仮定です。")).toBeTruthy();
     const navigation = within(
       screen.getByRole("navigation", { name: "サイト内の移動" }),

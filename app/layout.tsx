@@ -4,6 +4,8 @@ import "ameba-color-palette.css/ameba-color-palette.css";
 import "@openameba/spindle-tokens/dist/css/spindle-tokens-font.css";
 import "@openameba/spindle-tokens/dist/css/spindle-tokens-spacing-desktop.css";
 import "@openameba/spindle-ui/Button/Button.css";
+import "@openameba/spindle-ui/Form/InputLabel.css";
+import "@openameba/spindle-ui/Form/TextField.css";
 import "@openameba/spindle-ui/NavigationTab/index.css";
 import "@openameba/spindle-ui/Table/Table.css";
 import "@openameba/spindle-ui/TextLink/TextLink.css";

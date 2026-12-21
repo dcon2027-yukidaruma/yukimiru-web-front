@@ -89,6 +89,9 @@ test("loads simulation data, displays origin, calibration, uncertainty and readi
   await expect(page.getByText("観測地点", { exact: false })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "更新する" })).toHaveCount(0);
   await expect(
+    page.getByRole("link", { name: "センサー一覧を見る" }),
+  ).toHaveCount(0);
+  await expect(
     page.getByRole("heading", { name: "3Dで屋根雪を見る" }),
   ).toHaveCount(0);
   await expect(page.locator("footer")).toHaveCount(0);
@@ -195,6 +198,7 @@ test("shows refresh failure without silently losing previous values, then recove
       .filter({ hasText: "データを取得できませんでした。" }),
   ).toContainText("前回取得したデータを表示しています。");
   await expect(page.getByText("更新なし・要確認")).toBeVisible();
+  await expect(page.getByText("前回の計測値です。")).toBeVisible();
   await expect(
     page.getByText("新しい計測がないため、判定できません。"),
   ).toBeVisible();

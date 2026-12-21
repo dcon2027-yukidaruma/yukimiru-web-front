@@ -47,6 +47,14 @@ body {
     var(--gray-30-alpha),
     var(--white-30-alpha)
   );
+  --color-border-high-emphasis: light-dark(
+    var(--gray-50-alpha),
+    var(--white-50-alpha)
+  );
+  --color-border-caution: light-dark(
+    var(--caution-red-100),
+    var(--caution-red-vivid-100)
+  );
   --color-border-strong-emphasis: light-dark(
     var(--gray-100),
     var(--white-70-alpha)
@@ -96,12 +104,14 @@ input {
 select {
   background: var(--surface);
   color: var(--text);
-  border: 1px solid var(--line);
-  border-radius: 5px;
+  border: 1px solid var(--color-border-medium-emphasis);
+  border-radius: 8px;
   cursor: pointer;
-  min-height: 44px;
+  font-size: 16px;
+  min-height: 48px;
+  min-width: 0;
   max-width: 100%;
-  padding: 6px 10px;
+  padding: 8px 16px;
 }
 a:focus-visible,
 button:focus-visible,
@@ -920,17 +930,12 @@ summary {
 .roof-depth-settings form p {
   margin-top: 0;
 }
-.roof-depth-settings label {
-  font-size: 13px;
+.roof-depth-settings .spui-TextField {
+  min-width: 0;
+  font-size: 16px;
 }
-.roof-depth-settings input[type="number"] {
-  width: 100%;
-  min-height: 44px;
-  padding: 8px 10px;
-  background: var(--surface);
-  color: var(--text);
-  border: 1px solid var(--line);
-  border-radius: 5px;
+.roof-depth-settings .spui-TextField:focus-visible {
+  box-shadow: none;
 }
 .roof-calibration-confirmation {
   display: flex;
@@ -938,6 +943,7 @@ summary {
   gap: 8px;
   min-height: 44px;
   cursor: pointer;
+  font-size: 13px;
 }
 .roof-calibration-confirmation input {
   flex: 0 0 20px;

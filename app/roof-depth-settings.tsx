@@ -2,6 +2,8 @@
 
 import { useState, type FormEvent } from "react";
 import { Button } from "@openameba/spindle-ui/Button";
+import { InputLabel } from "@openameba/spindle-ui/Form/InputLabel";
+import { TextField } from "@openameba/spindle-ui/Form/TextField";
 import { deviceId, type Source } from "../lib/dashboard";
 import {
   storeRoofCalibration,
@@ -56,8 +58,9 @@ export function RoofDepthSettings({ source }: { source: Source }) {
         </span>
       </div>
       <form key={calibration?.calibratedAt ?? source} onSubmit={save}>
-        <label htmlFor={distanceId}>無積雪時の基準距離（cm）</label>
-        <input
+        <InputLabel id={distanceId}>無積雪時の基準距離（cm）</InputLabel>
+        <TextField
+          variant="large"
           type="number"
           inputMode="decimal"
           id={distanceId}

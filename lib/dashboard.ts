@@ -226,6 +226,26 @@ export function formatValue(value: number | null, digits = 1): string {
       );
 }
 
+export function formatSensorError(sensorId: string, error: string): string {
+  if (sensorId !== "uart") return error;
+  if (error.startsWith("no complete SEN0598 frame")) {
+    return "センサーから正常な応答がありません。";
+  }
+  if (
+    error === "SEN0598 frame header mismatch" ||
+    error === "SEN0598 checksum mismatch"
+  ) {
+    return "センサーから受信したデータに異常があります。";
+  }
+  if (error.startsWith("SEN0598 distance out of range")) {
+    return "測定距離がセンサーの測定範囲外です。";
+  }
+  if (error === "UART disconnected") {
+    return "センサーと通信できません。";
+  }
+  return "センサーの計測値を取得できませんでした。";
+}
+
 export function formatTime(value: string): string {
   return new Intl.DateTimeFormat("ja-JP", {
     timeZone: "Asia/Tokyo",

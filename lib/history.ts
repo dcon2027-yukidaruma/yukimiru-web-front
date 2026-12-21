@@ -37,6 +37,10 @@ export function formatHistoryTime(date: string): string {
   return japanTime.format(new Date(date));
 }
 
+export function formatHistoryDate(date: string): string {
+  return japanDate.format(new Date(date));
+}
+
 export function historyRecords(
   samples: Sample[],
   sensor: string,
@@ -46,7 +50,7 @@ export function historyRecords(
 ): HistoryRecord[] {
   return samples
     .filter((sample) => {
-      const day = japanDate.format(new Date(sample.observed_at));
+      const day = formatHistoryDate(sample.observed_at);
       return (!start || day >= start) && (!end || day <= end);
     })
     .sort(
