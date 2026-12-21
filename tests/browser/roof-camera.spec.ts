@@ -15,9 +15,30 @@ test("a narrow touchscreen can rotate the roof in all four directions by tapping
   const canvas = page
     .getByRole("group", { name: /家の3Dモデル/ })
     .locator("canvas");
+  const stage = page.locator(".roof-model-stage");
   await expect(toggle).toBeEnabled();
+  const stageHeight = await stage.evaluate((element) => element.clientHeight);
   await toggle.tap();
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  expect(await stage.evaluate((element) => element.clientHeight)).toBe(
+    stageHeight,
+  );
+  const rotations = controls.getByRole("group", { name: "視点の回転" });
+  expect(
+    await rotations.evaluate((element) => {
+      const menu = element.getBoundingClientRect();
+      const model = element
+        .closest(".roof-model-stage")!
+        .querySelector(".roof-viewport")!;
+      const viewport = model.getBoundingClientRect();
+      return (
+        menu.top >= viewport.top &&
+        menu.bottom <= viewport.bottom &&
+        menu.left >= viewport.left &&
+        menu.right <= viewport.right
+      );
+    }),
+  ).toBe(true);
 
   for (const name of ["左へ回転", "右へ回転", "上へ回転", "下へ回転"]) {
     const button = controls.getByRole("button", { name });
