@@ -100,9 +100,7 @@ test("loads simulation data, displays origin, calibration, uncertainty and readi
   ).toHaveCount(1);
   await expect(
     page.getByText("安全性を保証するものではありません。", { exact: false }),
-  ).toBeVisible();
-  await expect(page.locator(".safety-notice svg")).toBeVisible();
-  await expect(page.locator(".safety-notice")).toContainText("2人以上で作業");
+  ).toHaveCount(0);
   await expect(page.getByText("候補（試作）")).toHaveCount(0);
   const navigation = page.getByRole("navigation", { name: "サイト内の移動" });
   await expect(navigation.getByRole("link")).toHaveCount(3);

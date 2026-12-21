@@ -46,7 +46,13 @@ test("shows a real forecast separately from the selected sensor source on mobile
     .getByRole("listitem");
   const near = region.getByRole("radio", { name: "24時間" });
   const week = region.getByRole("radio", { name: "7日間" });
+  const control = region.getByRole("radiogroup");
   await expect(near).toHaveAttribute("aria-checked", "true");
+  await expect(near).toHaveCSS("min-height", "30px");
+  expect((await control.boundingBox())!.width).toBeLessThanOrEqual(200);
+  await expect(
+    region.getByText("12/21 09:00〜12/22 09:00", { exact: true }),
+  ).toHaveCount(0);
   await expect(hours.getByRole("listitem")).toHaveCount(8);
   await expect(days).toHaveCount(0);
   await expect(hours.getByRole("listitem").first()).toHaveAttribute(
@@ -81,10 +87,13 @@ test("shows a real forecast separately from the selected sensor source on mobile
     "次の候補（気象条件）",
     "現在の時間帯を含む、新たに降る雪の量です。",
     "天候から選んだ目安です。作業の可否は現地で確認してください。",
+    "予想降雪量（1日合計）",
+    "候補は気象条件の目安です。安全性を保証するものではありません。",
   ]) {
     await expect(region.getByText(text, { exact: true })).toHaveCount(0);
   }
   await page.setViewportSize({ width: 375, height: 812 });
+  expect((await control.boundingBox())!.width).toBeLessThanOrEqual(200);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     375,
   );
