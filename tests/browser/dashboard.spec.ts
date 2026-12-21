@@ -170,3 +170,100 @@ test("rejects malformed data and recovers with source-specific data", async ({
     await expect(page.getByRole("img").first()).toBeVisible();
   }
 });
+
+test("3D roof snow uses WASM, supports camera rotation and schematic sensors", async ({
+  page,
+}) => {
+  const wasmResponse = page.waitForResponse((response) =>
+    response.url().endsWith("/wasm/roof_snow.wasm"),
+  );
+  await page.goto("/");
+  await waitForDashboard(page);
+  expect((await wasmResponse).ok()).toBeTruthy();
+  const viewport = page.getByRole("group", { name: /家の3Dモデル/ });
+  const canvas = viewport.locator("canvas");
+  await expect(viewport).toHaveAttribute("data-render-state", "ready");
+  await expect(canvas).toBeVisible();
+  await expect(page.locator(".roof-canvas")).toHaveAttribute(
+    "data-snow-depth",
+    "40",
+  );
+  const firstView = await canvas.screenshot();
+  await page.getByRole("button", { name: "右へ回転" }).click();
+  expect(Buffer.compare(firstView, await canvas.screenshot())).not.toBe(0);
+  for (const name of ["左へ回転", "拡大", "縮小", "視点を戻す"])
+    await page.getByRole("button", { name }).click();
+  await viewport.focus();
+  for (const key of [
+    "ArrowRight",
+    "ArrowLeft",
+    "ArrowUp",
+    "ArrowDown",
+    "+",
+    "-",
+    "Home",
+  ])
+    await page.keyboard.press(key);
+  const depth = page.getByLabel("仮の積雪深");
+  await depth.fill("90");
+  await expect(page.locator(".roof-canvas")).toHaveAttribute(
+    "data-snow-depth",
+    "90",
+  );
+  await expect(page.getByText("仮想基準以上・要検討")).toBeVisible();
+  await depth.fill("0");
+  await expect(page.locator(".roof-canvas")).toHaveAttribute(
+    "data-snow-depth",
+    "0",
+  );
+  await expect(page.getByText("仮想基準未満")).toBeVisible();
+  await page.getByRole("button", { name: "センサー配置" }).click();
+  await expect(
+    page.getByRole("heading", { name: "センサーと計測装置" }),
+  ).toBeVisible();
+  await page.getByLabel("装置を選ぶ").selectOption("hx711_10kg");
+  await expect(page.locator(".roof-marker-detail")).toContainText(
+    "ロードセル 10kg用",
+  );
+  await page.locator("[data-roof-marker='pi']").click();
+  await expect(page.getByLabel("装置を選ぶ")).toHaveValue("pi");
+  await page.getByRole("button", { name: "仮想積雪" }).click();
+  await depth.fill("40");
+  await expect(page.locator(".roof-canvas")).toHaveAttribute(
+    "data-snow-depth",
+    "40",
+  );
+  await page.getByRole("tab", { name: "実測" }).click();
+  await waitForDashboard(page);
+  await expect(page.getByText("判定不可", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "仮想積雪（デモ）" }),
+  ).toBeVisible();
+});
+
+test("3D gracefully falls back and retries unavailable WASM", async ({
+  page,
+}) => {
+  await page.route("**/wasm/roof_snow.wasm", (route) => route.abort());
+  await page.goto("/");
+  await expect(page.getByText(/積雪の描画を読み込めません/)).toBeVisible();
+  await page.unroute("**/wasm/roof_snow.wasm");
+  await page.getByLabel("仮の積雪深").fill("75");
+  await expect(page.locator(".roof-canvas")).toHaveAttribute(
+    "data-snow-depth",
+    "75",
+  );
+  await page.addInitScript(() =>
+    Object.defineProperty(window, "WebGL2RenderingContext", {
+      value: undefined,
+    }),
+  );
+  await page.reload();
+  await expect(
+    page.getByText(/この環境では3D表示を利用できません/),
+  ).toBeVisible();
+  await expect(page.getByLabel("仮の積雪深")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "現在の計測値" }),
+  ).toBeVisible();
+});

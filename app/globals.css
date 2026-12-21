@@ -855,3 +855,341 @@ summary {
     gap: 2px;
   }
 }
+
+/* Interactive model: preserve the compact editorial dashboard structure. */
+.roof-visual {
+  margin-block: 16px 24px;
+}
+.roof-visual-heading {
+  margin-bottom: 12px;
+}
+.roof-visual-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.roof-model-column {
+  min-width: 0;
+}
+.roof-model-stage {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: radial-gradient(
+    ellipse at 50% 45%,
+    light-dark(#f5fafb, #34444e),
+    light-dark(#e7eff1, #192832)
+  );
+}
+.roof-view-tabs {
+  position: absolute;
+  z-index: 4;
+  top: 12px;
+  left: 12px;
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+}
+.roof-view-tabs button {
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  border-radius: 4px;
+  white-space: nowrap;
+  padding: 7px 12px;
+  min-height: 38px;
+  cursor: pointer;
+}
+.roof-view-tabs button[aria-pressed="true"] {
+  background: var(--accent-surface);
+  color: var(--accent-ink);
+}
+.roof-model-label {
+  position: absolute;
+  z-index: 2;
+  top: 14px;
+  right: 16px;
+  text-align: right;
+  display: grid;
+  line-height: 1.25;
+  gap: 3px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  pointer-events: none;
+}
+.roof-model-label strong {
+  font-size: 23px;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.roof-viewport {
+  position: relative;
+  height: clamp(300px, 36vw, 416px);
+  outline-offset: -4px;
+}
+.roof-viewport:focus-visible,
+.roof-scenario-panel input:focus-visible {
+  outline: 3px solid var(--color-focus-clarity);
+}
+.roof-canvas {
+  position: absolute;
+  inset: 0;
+}
+.roof-canvas canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+}
+.roof-canvas canvas:active {
+  cursor: grabbing;
+}
+.roof-marker-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.roof-marker-layer[hidden] {
+  display: none;
+}
+.roof-marker {
+  position: absolute;
+  width: 34px;
+  height: 34px;
+  transform: translate(-50%, -50%);
+  border: 2px solid var(--white-100);
+  border-radius: 50%;
+  background: #176c53;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 750;
+  box-shadow: 0 2px 5px #08121a66;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.roof-marker[aria-pressed="true"] {
+  background: #8b5513;
+  z-index: 2;
+  outline: 2px solid #ddb071;
+  outline-offset: 2px;
+}
+.roof-camera-controls {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  z-index: 4;
+}
+.roof-camera-controls button {
+  background: transparent;
+  color: var(--text);
+  border: none;
+  border-radius: 3px;
+  font-size: 21px;
+  line-height: 1;
+  min-width: 43px;
+  min-height: 38px;
+  cursor: pointer;
+}
+.roof-camera-controls button:hover:not(:disabled) {
+  background: var(--color-surface-secondary);
+  color: var(--accent-ink);
+}
+.roof-camera-controls button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.roof-render-placeholder {
+  position: absolute;
+  inset: 78px 28px 70px;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  font-size: 14px;
+  color: var(--muted);
+  pointer-events: none;
+}
+.roof-render-error {
+  inset: auto 10px 60px;
+  padding: 5px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+.roof-model-caption {
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 8px;
+  line-height: 1.5;
+}
+.roof-visual-details {
+  min-width: 0;
+  display: grid;
+  gap: 16px;
+}
+.roof-visual-details > div {
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.roof-visual-details h3 {
+  font-size: 15px;
+  margin-bottom: 10px;
+}
+.roof-visual-details p {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+  margin-top: 8px;
+}
+.roof-actual-status dl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+}
+.roof-actual-status dt {
+  font-size: 12px;
+  color: var(--muted);
+}
+.roof-actual-status dd {
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+}
+.roof-actual-status dd strong {
+  font-size: 21px;
+}
+.roof-actual-status .badge {
+  font-size: 13px;
+}
+.roof-depth-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.roof-depth-line label {
+  color: var(--muted);
+  font-size: 13px;
+}
+.roof-depth-line output {
+  font-size: 14px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.roof-depth-line output strong {
+  font-size: 30px;
+  color: var(--text);
+  line-height: 1.3;
+}
+.roof-scenario-panel input {
+  display: block;
+  width: 100%;
+  height: 44px;
+  margin: 0;
+  accent-color: var(--accent-ink);
+  cursor: pointer;
+}
+.roof-scale {
+  display: flex;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.roof-scenario-result {
+  margin-top: 14px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  font-size: 13px;
+  font-weight: 650;
+}
+.roof-sensor-panel label {
+  font-size: 12px;
+  color: var(--muted);
+  display: block;
+  margin-bottom: 4px;
+}
+.roof-sensor-panel select {
+  width: 100%;
+  font-size: 13px;
+}
+.roof-marker-detail {
+  border-left: 3px solid var(--accent);
+  padding: 8px 10px;
+  margin-top: 12px;
+  background: var(--color-surface-secondary);
+}
+.roof-marker-detail h4 {
+  font-size: 14px;
+  margin: 0 0 4px;
+}
+.roof-marker-detail p {
+  margin-top: 6px;
+}
+.roof-marker-reference {
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.roof-sensor-panel a {
+  color: var(--accent-ink);
+}
+@media (max-width: 760px) {
+  .roof-visual-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .roof-viewport {
+    height: clamp(290px, 76vw, 370px);
+  }
+  .roof-view-tabs {
+    left: 8px;
+    top: 8px;
+  }
+  .roof-view-tabs button {
+    min-height: 44px;
+    padding: 5px 8px;
+    font-size: 11px;
+  }
+  .roof-model-label {
+    top: 14px;
+    right: 8px;
+    font-size: 10px;
+  }
+  .roof-model-label strong {
+    font-size: 19px;
+  }
+  .roof-camera-controls {
+    bottom: 8px;
+  }
+  .roof-camera-controls button {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .roof-marker {
+    width: 44px;
+    height: 44px;
+  }
+  .roof-visual-details {
+    gap: 8px;
+  }
+}

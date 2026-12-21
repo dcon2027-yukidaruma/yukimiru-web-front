@@ -5,6 +5,7 @@ import { Button, TextLink } from "@openameba/spindle-ui";
 import { UnderlineTab } from "@openameba/spindle-ui/NavigationTab";
 import { Table } from "@openameba/spindle-ui/Table";
 import { InlineNotification } from "@openameba/spindle-ui";
+import { RoofVisual } from "./roof-visual";
 import {
   type Dashboard,
   type Source,
@@ -218,6 +219,7 @@ function DashboardContent({ source }: { source: Source }) {
           データを読み込んでいます…
         </p>
       )}
+      <RoofVisual data={data} source={source} disconnected={error} />
       {data && (
         <>
           <SnapshotFeature data={data} disconnected={error} />

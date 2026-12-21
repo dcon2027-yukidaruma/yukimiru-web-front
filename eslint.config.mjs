@@ -11,6 +11,7 @@ export default defineConfig([
     "coverage/**",
     "playwright-report/**",
     "test-results/**",
+    "rust/roof-snow/target/**",
     "next-env.d.ts",
   ]),
 ]);

@@ -16,6 +16,9 @@ export default defineConfig({
     ...devices["Desktop Chrome"],
     viewport: { width: 1280, height: 900 },
     channel: "chromium",
+    launchOptions: {
+      args: ["--enable-unsafe-swiftshader", "--use-angle=swiftshader"],
+    },
     baseURL: origin,
     trace: "retain-on-failure",
     screenshot: "only-on-failure",

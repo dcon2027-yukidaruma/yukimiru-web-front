@@ -4,9 +4,10 @@
 
 ## ローカル開発
 
-Node.js 24.15以上とnpmを使います。`nvm`を使用する場合は`nvm use`でこのリポジトリの指定バージョンに切り替えます。
+Node.js 24.15以上、npm、Rustupを使います。3D描画用の雪面メッシュはRust 1.91.1と`wasm32-unknown-unknown`でビルドします。`nvm`を使用する場合は`nvm use`でこのリポジトリの指定バージョンに切り替えます。
 
 ```bash
+rustup toolchain install 1.91.1 --profile minimal --target wasm32-unknown-unknown
 npm ci
 cp .env.example .env.local
 npm run dev
@@ -27,6 +28,14 @@ APIのURLを変更するには、`.env.local`の`NEXT_PUBLIC_API_URL`を編集�
 - 除雪候補日はAPIが返す候補・根拠・出典・不確実性を表示します。気象観測履歴、実際の気象予報は未連携です。除雪の安全性を保証するものではありません。
 - 端末の外観設定に連動し、ヘッダーでライト、ダークテーマを選べます。スマートフォンの幅にも対応しています。
 
+## 3Dの屋根雪とセンサー配置
+
+トップページの家の模式図はThree.jsで描画します。ドラッグ、タッチ操作、視点操作ボタンで家屋の周囲を回転・拡大縮小でき、キーボードの矢印、`+`、`-`、`Home`でも操作できます。WebGLが利用できない場合にも、積雪・除雪判断の状態とセンサーの説明は確認できます。
+
+- 3Dの雪は仮想積雪（デモ）で、0〜120cmの仮定した積雪深を調整します。60cmは表示の変化を説明するための仮の判定ラインです。実際の積雪深・除雪の必要性は、超音波距離とロードセルの校正がないため判定不可です。
+- 一般住宅の切妻屋根は[模擬屋根仕様](https://github.com/dcon2027-yukidaruma/yukimiru_hardware/blob/main/params/project_spec.yaml)の屋根勾配32°を参考にした模式図です。[センサー仕様](https://github.com/dcon2027-yukidaruma/yukimiru-client/blob/main/docs/spec.md)、屋根裏への機器配置構想、[実機計測結果](https://github.com/dcon2027-yukidaruma/op/issues/48)を参考に配置を模式表示しています。実際の装置座標や配線経路は未確認です。
+- 仮想雪面の頂点、法線、頂点インデックスは`rust/roof-snow`のRust WebAssemblyカーネルで生成します。`npm run wasm:build`で生成する`public/wasm/roof_snow.wasm`は静的配信し、リポジトリには成果物を含めません。ユーザー操作や表示状態が変わった時だけ描画を更新します。
+
 ## Spindleデザインシステム
 
 [AmebaのSpindle](https://github.com/openameba/spindle)の公式パッケージを使用しています。
@@ -44,6 +53,7 @@ npm run format:check
 npm run lint
 npm run typecheck
 npm run test:unit
+npm run wasm:test
 npm run build
 ```
 
