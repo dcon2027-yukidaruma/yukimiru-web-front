@@ -4,6 +4,7 @@ import { fixture } from "../fixtures";
 test("the date calendar floats on desktop and expands within the mobile page", async ({
   page,
 }) => {
+  await page.clock.setFixedTime(new Date("2026-12-21T12:00:00+09:00"));
   await page.route("**/api/v1/dashboard?*", (route) =>
     route.fulfill({ json: fixture }),
   );
