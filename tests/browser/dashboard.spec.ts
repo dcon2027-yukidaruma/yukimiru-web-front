@@ -46,6 +46,21 @@ test("loads simulation data, displays origin, calibration, uncertainty and chart
     page.getByText("仮定の予報シナリオ（デモ）").first(),
   ).toBeVisible();
   await expect(page.getByText("候補（試作）").first()).toBeVisible();
+  const days = page
+    .getByRole("list", { name: "候補日を選ぶ" })
+    .getByRole("button");
+  await days.first().focus();
+  await page.keyboard.press("Tab");
+  await expect(days.nth(1)).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(days.nth(1)).toHaveAttribute("aria-pressed", "true");
+  await days.last().click();
+  await expect(days.last()).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".candidate-detail")).toContainText("選択日");
+  await page.getByRole("link", { name: "計測値", exact: true }).click();
+  await expect(
+    page.getByRole("link", { name: "計測値", exact: true }),
+  ).toHaveAttribute("aria-current", "location");
   await expect(page.getByText("未校正", { exact: true }).first()).toBeVisible();
   await expect(page.getByText("counts", { exact: true }).first()).toBeVisible();
   await expect(page.getByRole("img", { name: /計測値グラフ/ })).toBeVisible();
@@ -54,14 +69,14 @@ test("loads simulation data, displays origin, calibration, uncertainty and chart
   const temp = page.getByLabel("グラフの項目");
   await temp.selectOption("hx711_10kg:counts");
   await expect(page.getByRole("img", { name: /ロードセル/ })).toBeVisible();
-  await page.getByRole("radio", { name: "実測" }).click();
+  await page.getByRole("tab", { name: "実測" }).click();
   await waitForDashboard(page);
   await expect(page.getByText(/まだ計測データがありません/)).toBeVisible();
   await expect(
     page.getByText("新しい計測がないため、判定できません。"),
   ).toBeVisible();
   await expect(page.getByText("表示できる履歴がありません。")).toBeVisible();
-  await page.getByRole("radio", { name: "デモ・再生" }).click();
+  await page.getByRole("tab", { name: "デモ・再生" }).click();
   await waitForDashboard(page);
   await expect(page.getByRole("img").first()).toBeVisible();
 });

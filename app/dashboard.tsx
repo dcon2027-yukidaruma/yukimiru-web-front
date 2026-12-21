@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Button } from "@openameba/spindle-ui";
-import { SegmentedControl } from "@openameba/spindle-ui";
+import { Button, TextLink } from "@openameba/spindle-ui";
+import { UnderlineTab } from "@openameba/spindle-ui/NavigationTab";
 import { Table } from "@openameba/spindle-ui/Table";
 import { InlineNotification } from "@openameba/spindle-ui";
 import {
@@ -23,9 +23,34 @@ import {
 
 const refreshMilliseconds = 30_000;
 
+const navigation = [
+  { id: "main", label: "概要", icon: "M3 11 12 3l9 8v10h-7v-7h-4v7H3Z" },
+  {
+    id: "candidate-heading",
+    label: "除雪候補日",
+    icon: "M4 6h16v15H4ZM4 10h16M8 3v6m8-6v6M8 15h3m2 0h3",
+  },
+  {
+    id: "sensors-heading",
+    label: "計測値",
+    icon: "M5 5h14v14H5ZM9 1v4m6-4v4m-6 14v4m6-4v4M1 9h4m-4 6h4m14-6h4m-4 6h4M9 12h6m-3-3v6",
+  },
+  { id: "history-heading", label: "履歴", icon: "M4 3v17h17M7 14l5-5 4 3 5-6" },
+];
+
+const sourceOptions = [
+  { id: "simulation", label: "デモ・再生" },
+  { id: "measured", label: "実測" },
+];
+
 export function DashboardPage() {
-  const [source, setSource] = useState<Source>("simulation");
+  const initialSource: Source =
+    process.env.NEXT_PUBLIC_ENVIRONMENT === "production"
+      ? "measured"
+      : "simulation";
+  const [source, setSource] = useState<Source>(initialSource);
   const [theme, setTheme] = useState("system");
+  const [active, setActive] = useState("main");
   return (
     <div className="shell" data-theme={theme}>
       <a className="skip" href="#main">
@@ -33,13 +58,32 @@ export function DashboardPage() {
       </a>
       <header className="site-header">
         <div className="site-nav">
-          <a className="brand" href="#main" aria-label="ユキミル 本文">
+          <a
+            className="brand"
+            href="#main"
+            onClick={() => setActive("main")}
+            aria-label="ユキミル 概要"
+          >
             <span className="brand-mark" aria-hidden="true">
               ❄
             </span>
             ユキミル
           </a>
-          <span className="header-caption">屋根雪モニター</span>
+          <nav className="site-navigation" aria-label="ダッシュボード内の移動">
+            {navigation.map((item) => (
+              <a
+                key={item.id}
+                href={`#${item.id}`}
+                aria-current={active === item.id ? "location" : undefined}
+                onClick={() => setActive(item.id)}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <path d={item.icon} />
+                </svg>
+                <span>{item.label}</span>
+              </a>
+            ))}
+          </nav>
           <label className="theme-control">
             テーマ{" "}
             <select
@@ -53,26 +97,43 @@ export function DashboardPage() {
           </label>
         </div>
       </header>
-      <main id="main" className="content">
-        <div className="page-heading">
-          <div>
-            <h1>屋根雪のようす</h1>
-            <p>計測データから、屋根雪の変化を確認できます。</p>
+      <main id="main">
+        <div className="mode-notice" role="status">
+          <div className="band-inner">
+            <strong>{sourceLabels[source]}</strong>
+            <span>
+              {source === "simulation"
+                ? "エミュレーターの観測値・再生データ"
+                : "Raspberry Piの計測データ"}
+            </span>
           </div>
-          <fieldset className="source-control">
-            <legend>データの種類</legend>
-            <SegmentedControl
-              selectedId={source}
-              size="large"
-              options={[
-                { id: "simulation", label: "デモ・再生" },
-                { id: "measured", label: "実測" },
-              ]}
+        </div>
+        <div className="source-tabs">
+          <div className="band-inner">
+            <span className="source-label">データの種類</span>
+            <UnderlineTab
+              defaultSelectedId={initialSource}
+              options={sourceOptions}
+              hasBorder
               onClick={(_, id) => setSource(id as Source)}
             />
-          </fieldset>
+          </div>
         </div>
-        <DashboardContent key={source} source={source} />
+        <div
+          className="content"
+          key={source}
+          id={`${source}-tabpanel`}
+          role="tabpanel"
+          aria-labelledby={source}
+        >
+          <DashboardContent source={source} />
+        </div>
+        <div
+          id={`${source === "measured" ? "simulation" : "measured"}-tabpanel`}
+          role="tabpanel"
+          aria-labelledby={source === "measured" ? "simulation" : "measured"}
+          hidden
+        />
       </main>
       <footer className="footer">
         <strong>ユキミル</strong>
@@ -114,13 +175,27 @@ function DashboardContent({ source }: { source: Source }) {
   }, [source, request]);
   return (
     <>
-      <div className="mode-notice" role="status">
-        <strong>{sourceLabels[source]}</strong>
-        <span>
-          {source === "simulation"
-            ? "エミュレーターの観測値・再生データです。"
-            : "Raspberry Piで計測したデータを表示します。"}
-        </span>
+      <div className="page-heading">
+        <div>
+          <h1>屋根雪のようす</h1>
+          <p>
+            観測地点 <strong>{deviceId}</strong> ・ 最終計測{" "}
+            <strong>
+              {data?.latest
+                ? `${formatTime(data.latest.observed_at)} JST`
+                : "未取得"}
+            </strong>
+          </p>
+        </div>
+        <div className="secondary-button">
+          <Button
+            variant="contained"
+            size="medium"
+            onClick={() => setRequest((value) => value + 1)}
+          >
+            更新する
+          </Button>
+        </div>
       </div>
       {error && (
         <div className="error-notice">
@@ -138,28 +213,6 @@ function DashboardContent({ source }: { source: Source }) {
           </InlineNotification.Frame>
         </div>
       )}
-      <div className="status-bar">
-        <span>
-          観測地点 <strong>{deviceId}</strong>
-        </span>
-        <span className="update-time">
-          最終計測{" "}
-          <strong>
-            {data?.latest
-              ? `${formatTime(data.latest.observed_at)} JST`
-              : "未取得"}
-          </strong>
-        </span>
-        <div className="secondary-button">
-          <Button
-            variant="outlined"
-            size="large"
-            onClick={() => setRequest((value) => value + 1)}
-          >
-            更新する
-          </Button>
-        </div>
-      </div>
       {!data && !error && (
         <p role="status" className="empty">
           データを読み込んでいます…
@@ -167,12 +220,13 @@ function DashboardContent({ source }: { source: Source }) {
       )}
       {data && (
         <>
+          <SnapshotFeature data={data} disconnected={error} />
           <CandidateSection data={data} disconnected={error} />
           <section className="section" aria-labelledby="sensors-heading">
             <div className="section-heading">
               <div>
                 <h2 id="sensors-heading">現在の計測値</h2>
-                <p>センサーごとの値と状態</p>
+                <p>全7系統の計測値と状態</p>
               </div>
               <span
                 className={`badge ${data.stale || error ? "warning" : "neutral"}`}
@@ -261,6 +315,54 @@ function DashboardContent({ source }: { source: Source }) {
   );
 }
 
+function SnapshotFeature({
+  data,
+  disconnected,
+}: {
+  data: Dashboard;
+  disconnected: boolean;
+}) {
+  const highlights = [
+    { sensor: "am2302", key: "temperature_c", label: "気温", unit: "℃" },
+    { sensor: "am2302", key: "humidity_percent", label: "湿度", unit: "%" },
+    { sensor: "hc_sr04", key: "distance_cm", label: "超音波距離", unit: "cm" },
+  ];
+  return (
+    <div className="feature-shelf" aria-label="主要な最新計測値">
+      <dl>
+        {highlights.map((metric) => {
+          const state = sensorState(data, metric.sensor);
+          return (
+            <div key={metric.key}>
+              <dt>{metric.label}</dt>
+              <dd>
+                {formatValue(
+                  state === "ok" || state === "uncalibrated"
+                    ? readValue(data.latest, metric.sensor, metric.key)
+                    : null,
+                )}
+                <span>{metric.unit}</span>
+              </dd>
+              {metric.sensor === "hc_sr04" && (
+                <dd className="feature-note">積雪深の算出は未校正</dd>
+              )}
+            </div>
+          );
+        })}
+      </dl>
+      <p className="feature-caption">
+        {data.stale || disconnected ? (
+          "前回の計測値です。"
+        ) : (
+          <TextLink variant="subtle" href="#sensors-heading">
+            センサー一覧を見る
+          </TextLink>
+        )}
+      </p>
+    </div>
+  );
+}
+
 function CandidateSection({
   data,
   disconnected,
@@ -269,84 +371,82 @@ function CandidateSection({
   disconnected: boolean;
 }) {
   const unavailable = data.stale || disconnected;
-  const first = data.candidates[0];
-  const commonSource =
-    first && data.candidates.every((day) => day.source === first.source);
-  const commonUncertainty =
-    first &&
-    data.candidates.every((day) => day.uncertainty === first.uncertainty);
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const selected =
+    data.candidates.find((day) => day.date === selectedDate) ??
+    data.candidates.find((day) => day.status === "candidate") ??
+    data.candidates[0];
   return (
-    <section className="candidate-panel" aria-labelledby="candidate-heading">
+    <section
+      className="section candidate-panel"
+      aria-labelledby="candidate-heading"
+    >
       <div className="section-heading">
         <div>
           <h2 id="candidate-heading">除雪候補日</h2>
-          <p>これから7日間の候補・試作</p>
+          <p>7日間の候補・試作（日付を選んで理由を確認）</p>
         </div>
-        <span className="badge neutral">検証中</span>
+        <TextLink variant="subtle" href="#source-heading">
+          出典について
+        </TextLink>
       </div>
+      {unavailable && (
+        <p className="empty">新しい計測がないため、判定できません。</p>
+      )}
+      {!unavailable && !selected && (
+        <p className="empty">候補日の情報がありません。</p>
+      )}
+      {!disconnected && selected && (
+        <>
+          <ul
+            className="candidate-list"
+            aria-label="候補日を選ぶ（横にスクロールできます）"
+          >
+            {data.candidates.map((day) => (
+              <li key={day.date}>
+                <button
+                  className="candidate-day"
+                  type="button"
+                  aria-pressed={selected.date === day.date}
+                  onClick={() => setSelectedDate(day.date)}
+                >
+                  <time dateTime={day.date}>{day.date}</time>
+                  <span
+                    className={`badge ${!unavailable && day.status === "candidate" ? "possible" : "warning"}`}
+                  >
+                    {!unavailable && day.status === "candidate"
+                      ? "候補（試作）"
+                      : "判定できません"}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <div className="candidate-detail" aria-live="polite">
+            <p className="candidate-reason">
+              <strong>選択日 {selected.date}</strong>
+              <span>
+                {unavailable ? "前回の参考情報（現在は判定不可） " : ""}
+                {selected.reason}
+              </span>
+            </p>
+            <dl>
+              <div>
+                <dt>出典</dt>
+                <dd>{sourceLabels[selected.source] ?? selected.source}</dd>
+              </div>
+              <div>
+                <dt>不確実性</dt>
+                <dd>{selected.uncertainty}</dd>
+              </div>
+            </dl>
+          </div>
+        </>
+      )}
       <p className="safety-notice">
         <strong>安全性を保証するものではありません。</strong>{" "}
         実際の雪下ろしは現地の状況と専門家の判断に従ってください。
       </p>
-      {unavailable && (
-        <p className="empty">新しい計測がないため、判定できません。</p>
-      )}
-      {!unavailable && data.candidates.length === 0 && (
-        <p className="empty">候補日の情報がありません。</p>
-      )}
-      {!disconnected &&
-        data.candidates.length > 0 &&
-        (commonSource || commonUncertainty) && (
-          <dl className="candidate-context">
-            {commonSource && (
-              <div>
-                <dt>出典（全日共通）</dt>
-                <dd>{sourceLabels[first.source] ?? first.source}</dd>
-              </div>
-            )}
-            {commonUncertainty && (
-              <div>
-                <dt>不確実性（全日共通）</dt>
-                <dd>{first.uncertainty}</dd>
-              </div>
-            )}
-          </dl>
-        )}
-      {!disconnected && data.candidates.length > 0 && (
-        <ul className="candidate-list">
-          {data.candidates.map((day) => (
-            <li key={day.date} className="candidate-day">
-              <div className="day-top">
-                <time dateTime={day.date}>{day.date}</time>
-                <span
-                  className={`badge ${!unavailable && day.status === "candidate" ? "possible" : "warning"}`}
-                >
-                  {!unavailable && day.status === "candidate"
-                    ? "候補（試作）"
-                    : "判定できません"}
-                </span>
-              </div>
-              <p>{day.reason}</p>
-              {(!commonSource || !commonUncertainty) && (
-                <dl>
-                  {!commonSource && (
-                    <div>
-                      <dt>出典</dt>
-                      <dd>{sourceLabels[day.source] ?? day.source}</dd>
-                    </div>
-                  )}
-                  {!commonUncertainty && (
-                    <div>
-                      <dt>不確実性</dt>
-                      <dd>{day.uncertainty}</dd>
-                    </div>
-                  )}
-                </dl>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
     </section>
   );
 }

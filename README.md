@@ -20,7 +20,7 @@ APIのURLを変更するには、`.env.local`の`NEXT_PUBLIC_API_URL`を編集�
 
 ## ダッシュボード
 
-- 初期表示は`roof-01`の「デモ・再生」です。「実測」に切り替えると実機データだけを表示します。
+- 開発環境の初期表示は`roof-01`の「デモ・再生」、本番環境では「実測」です。タブを切り替えると対応するデータ種別だけを表示します。
 - 最新値と日本標準時（JST）の計測時刻を表示します。30秒ごとにデータを再取得します。取得に失敗したときは前回の計測値とエラーを表示します。
 - センサーの状態を「正常」「未校正」「未接続」「取得エラー」「欠測」の文字で識別します。未校正のロードセルは生のcounts、距離センサーは基準距離未校正の距離を表示します。計測に失敗した値、物理範囲外の値を欠測として扱います。
 - 履歴グラフは項目ごとに切り替えられます。欠測の前後は線で接続せず、記録の一覧で元の日時と値を確認できます。
@@ -31,9 +31,9 @@ APIのURLを変更するには、`.env.local`の`NEXT_PUBLIC_API_URL`を編集�
 
 [AmebaのSpindle](https://github.com/openameba/spindle)の公式パッケージを使用しています。
 
-- `@openameba/spindle-ui`の`Button`、`SegmentedControl`、`InlineNotification`、`Table`と各コンポーネントのCSSを使用しています。
+- `@openameba/spindle-ui`の`Button`、`UnderlineTab`、`InlineNotification`、`TextLink`、`Table`と各コンポーネントのCSSを使用しています。
 - `@openameba/spindle-tokens`のフォント・スペーシングトークンと、`ameba-color-palette.css`のPrimitive Colors、Theme Colorsを用います。デバイスの外観やユーザーの指定に応じてテーマカラーを切り替えます。
-- [Spindleの原則](https://spindle.ameba.design/principles/)と、[Amebaマンガの導入事例](https://spindle.ameba.design/)を参考に、状態を色だけで伝えず、文字の階層と余白を統一しています。
+- [Spindleの原則](https://spindle.ameba.design/principles/)と[実際のAmebaマンガ](https://dokusho-ojikan.jp/)のデスクトップ・スマートフォン画面を確認し、白基調の平面構成、コンパクトなヘッダーとナビゲーション、全幅の緑色のデータ種別帯、下線付きタブ、横に並ぶ一覧、スマートフォンの下部ナビゲーションを採用しました。除雪候補日は横方向の日付一覧から選択して根拠と出典を確認できます。
 
 Spindleのコンポーネント・トークンはMITライセンスです。ライブラリはnpmでバージョンを固定してビルドし、CDNからの動的読み込みは行いません。
 

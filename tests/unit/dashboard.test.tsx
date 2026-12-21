@@ -21,6 +21,7 @@ import { emptyDashboard, fixture } from "../fixtures";
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 const response = (value: unknown) =>
@@ -141,6 +142,26 @@ describe("payload and formatting", () => {
 });
 
 describe("dashboard interactions", () => {
+  test("production opens measured data; demo stays explicitly selectable", async () => {
+    vi.stubEnv("NEXT_PUBLIC_ENVIRONMENT", "production");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: URL) =>
+        response(
+          url.searchParams.get("source") === "measured"
+            ? emptyDashboard("measured")
+            : fixture,
+        ),
+      ),
+    );
+    render(<DashboardPage />);
+    expect(
+      screen.getByRole("tab", { name: "実測" }).getAttribute("aria-selected"),
+    ).toBe("true");
+    expect(await screen.findByText(/まだ計測データがありません/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: "デモ・再生" }));
+    expect(await screen.findByText("降雪が少ない仮定です。")).toBeTruthy();
+  });
   test("renders calibrated and raw values, history, candidate reasons, mode switch and themes", async () => {
     vi.stubGlobal(
       "fetch",
@@ -154,6 +175,14 @@ describe("dashboard interactions", () => {
     );
     render(<DashboardPage />);
     expect(await screen.findByText("降雪が少ない仮定です。")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /2026-12-22/ }));
+    expect(screen.getByText("必要な情報がありません。")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /2026-12-21/ }));
+    expect(screen.getByText("降雪が少ない仮定です。")).toBeTruthy();
+    fireEvent.click(screen.getByRole("link", { name: "計測値" }));
+    expect(
+      screen.getByRole("link", { name: "計測値" }).getAttribute("aria-current"),
+    ).toBe("location");
     expect(screen.getByText("仮定の予報シナリオ（デモ）")).toBeTruthy();
     expect(screen.getByText("CRC error")).toBeTruthy();
     expect(screen.getByText("-8,388,608")).toBeTruthy();
@@ -170,7 +199,7 @@ describe("dashboard interactions", () => {
     expect((screen.getByLabelText("テーマ") as HTMLSelectElement).value).toBe(
       "dark",
     );
-    fireEvent.click(screen.getByRole("radio", { name: "実測" }));
+    fireEvent.click(screen.getByRole("tab", { name: "実測" }));
     expect(
       await screen.findByText(
         "まだ計測データがありません。Raspberry Piまたはエミュレーターからデータを送信してください。",
