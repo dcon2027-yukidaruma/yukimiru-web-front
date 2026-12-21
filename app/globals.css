@@ -626,6 +626,9 @@ summary {
     width: 23px;
     height: 23px;
   }
+  .site-navigation a[aria-current="page"] svg {
+    fill: currentColor;
+  }
   .content {
     padding-block: 16px calc(96px + env(safe-area-inset-bottom));
   }

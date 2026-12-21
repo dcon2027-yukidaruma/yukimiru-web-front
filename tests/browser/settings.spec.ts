@@ -68,9 +68,23 @@ test("settings anchors and three mobile destinations work in dark mode", async (
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     390,
   );
-  await expect(
-    navigation.getByRole("link", { name: "設定", exact: true }),
-  ).toHaveAttribute("aria-current", "page");
+  for (const name of ["設定", "履歴", "概要"]) {
+    const link = navigation.getByRole("link", { name, exact: true });
+    await link.click();
+    await expect(link).toHaveAttribute("aria-current", "page");
+    const icon = link.locator("svg");
+    await expect(icon).toHaveCSS(
+      "fill",
+      await icon.evaluate((element) => getComputedStyle(element).color),
+    );
+    const inactiveIcons = navigation.locator(
+      'a:not([aria-current="page"]) svg',
+    );
+    await expect(inactiveIcons).toHaveCount(2);
+    for (const inactiveIcon of await inactiveIcons.all()) {
+      await expect(inactiveIcon).toHaveCSS("fill", "none");
+    }
+  }
 });
 
 test("navigates to the standalone history page from settings", async ({
