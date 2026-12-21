@@ -7,6 +7,12 @@ test("the date calendar floats on desktop and expands within the mobile page", a
   await page.route("**/api/v1/dashboard?*", (route) =>
     route.fulfill({ json: fixture }),
   );
+  await page.route("**/api/v1/history?*", (route) =>
+    route.fulfill({
+      headers: { "Access-Control-Allow-Origin": "*" },
+      json: { latest: fixture.latest, samples: fixture.history, next: null },
+    }),
+  );
   await page.goto("/history/");
   const start = page.getByRole("button", { name: /^開始日 / });
   const end = page.getByRole("button", { name: /^終了日 / });
