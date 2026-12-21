@@ -18,7 +18,7 @@ const fixtures: Record<string, string> = {
   "history/index.txt": "history payload",
   "settings/__next._tree.txt": "settings tree",
   "history/__next._tree.txt": "history tree",
-  "wasm/roof_snow.wasm": "wasm bytes",
+  "_next/static/media/roof_renderer_bg.a1b2c3d4.wasm": "wasm bytes",
   "social-card.png": "image bytes",
 };
 
@@ -122,7 +122,7 @@ test("rejects matching files with invalid response headers", async () => {
   vi.stubGlobal("fetch", async (url: URL, init: RequestInit) => {
     const file = publishedFile(url, init);
     if (url.pathname === "/history/") file.headers.delete("X-Robots-Tag");
-    if (url.pathname === "/wasm/roof_snow.wasm") {
+    if (url.pathname === "/_next/static/media/roof_renderer_bg.a1b2c3d4.wasm") {
       file.headers.set("Content-Type", "text/plain");
     }
     return new Response(file.body, { headers: file.headers });

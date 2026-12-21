@@ -1,6 +1,14 @@
 //! Deterministic illustrative snow mesh on a generic gable roof.
 //! No sensor readings or inferred field measurements are processed here.
 
+#[cfg(any(test, target_arch = "wasm32"))]
+mod house;
+#[cfg(any(test, target_arch = "wasm32"))]
+mod orbit;
+#[cfg(target_arch = "wasm32")]
+mod renderer;
+
+#[cfg(any(test, target_arch = "wasm32"))]
 #[derive(Clone, Copy, Debug)]
 struct Roof {
     depth: f32,
@@ -11,6 +19,7 @@ struct Roof {
     resolution: u32,
 }
 
+#[cfg(any(test, target_arch = "wasm32"))]
 #[derive(Default)]
 struct Mesh {
     positions: Vec<f32>,
@@ -18,6 +27,7 @@ struct Mesh {
     indices: Vec<u32>,
 }
 
+#[cfg(any(test, target_arch = "wasm32"))]
 impl Roof {
     fn is_valid(self) -> bool {
         self.depth.is_finite()
@@ -68,11 +78,13 @@ impl Roof {
     }
 }
 
+#[cfg(any(test, target_arch = "wasm32"))]
 fn smooth_step(value: f32) -> f32 {
     let t = value.clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
 }
 
+#[cfg(any(test, target_arch = "wasm32"))]
 impl Mesh {
     fn vertex(&mut self, position: [f32; 3], normal: [f32; 3]) -> u32 {
         let index = (self.positions.len() / 3) as u32;
@@ -178,6 +190,7 @@ impl Mesh {
     }
 }
 
+#[cfg(any(test, target_arch = "wasm32"))]
 fn build_mesh(roof: Roof) -> Option<Mesh> {
     if !roof.is_valid() {
         return None;
@@ -189,66 +202,6 @@ fn build_mesh(roof: Roof) -> Option<Mesh> {
         mesh.add_perimeter(roof);
     }
     Some(mesh)
-}
-
-// The browser copies the typed arrays immediately after a synchronous call to
-// generate_mesh. Their pointers stay valid until the next mesh generation.
-thread_local! {
-    static OUTPUT: std::cell::RefCell<Mesh> = std::cell::RefCell::new(Mesh::default());
-}
-
-#[no_mangle]
-pub extern "C" fn generate_mesh(
-    depth: f32,
-    half_width: f32,
-    half_length: f32,
-    ridge_height: f32,
-    eave_height: f32,
-    resolution: u32,
-) -> u32 {
-    let roof = Roof {
-        depth,
-        half_width,
-        half_length,
-        ridge_height,
-        eave_height,
-        resolution,
-    };
-    OUTPUT.with(|output| match build_mesh(roof) {
-        Some(mesh) => {
-            *output.borrow_mut() = mesh;
-            1
-        }
-        None => {
-            *output.borrow_mut() = Mesh::default();
-            0
-        }
-    })
-}
-
-#[no_mangle]
-pub extern "C" fn positions_ptr() -> *const f32 {
-    OUTPUT.with(|output| output.borrow().positions.as_ptr())
-}
-
-#[no_mangle]
-pub extern "C" fn normals_ptr() -> *const f32 {
-    OUTPUT.with(|output| output.borrow().normals.as_ptr())
-}
-
-#[no_mangle]
-pub extern "C" fn position_count() -> usize {
-    OUTPUT.with(|output| output.borrow().positions.len())
-}
-
-#[no_mangle]
-pub extern "C" fn indices_ptr() -> *const u32 {
-    OUTPUT.with(|output| output.borrow().indices.as_ptr())
-}
-
-#[no_mangle]
-pub extern "C" fn index_count() -> usize {
-    OUTPUT.with(|output| output.borrow().indices.len())
 }
 
 #[cfg(test)]
