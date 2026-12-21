@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { deviceId } from "../lib/dashboard";
+import { TutorialTrigger } from "./first-visit-tour";
 
 type Page = "dashboard" | "history" | "settings";
 
@@ -64,6 +64,7 @@ export function SiteHeader({ page }: { page: Page }) {
             <Link
               key={item.page}
               href={item.href}
+              data-tutorial-target={item.page}
               aria-current={page === item.page ? "page" : undefined}
             >
               <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -81,7 +82,7 @@ export function SiteHeader({ page }: { page: Page }) {
             </Link>
           ))}
         </nav>
-        <span className="site-device">機器ID {deviceId}</span>
+        <TutorialTrigger />
       </div>
     </header>
   );

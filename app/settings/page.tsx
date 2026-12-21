@@ -12,7 +12,7 @@ export default function SettingsPage() {
         本文へ移動
       </a>
       <SiteHeader page="settings" />
-      <main id="main" className="content settings-content">
+      <main id="main" tabIndex={-1} className="content settings-content">
         <h1>設定</h1>
         <section className="section" aria-labelledby="roof-calibration-heading">
           <div className="section-heading">

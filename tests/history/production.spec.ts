@@ -14,6 +14,12 @@ test.beforeAll(async ({}, testInfo) => {
 
 test.afterAll(() => worker.close());
 
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() =>
+    localStorage.setItem("yukimiru-first-visit-tour-v1", "1"),
+  );
+});
+
 test("history sync and exact readings use the same R2 object versions", async ({
   request,
 }) => {
