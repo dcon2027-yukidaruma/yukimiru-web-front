@@ -1,11 +1,12 @@
 import {
+  act,
   cleanup,
   fireEvent,
   render,
   screen,
   within,
 } from "@testing-library/react";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { DashboardPage } from "../../app/dashboard";
 import {
   fetchDashboard,
@@ -18,11 +19,29 @@ import {
 } from "../../lib/dashboard";
 import { emptyDashboard, fixture } from "../fixtures";
 
+vi.mock("../../app/weather-forecast", () => ({ WeatherForecast: () => null }));
+
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
+
+class FakeEventSource {
+  static instances: FakeEventSource[] = [];
+  onmessage?: (event: MessageEvent) => void;
+  onerror?: () => void;
+  close = vi.fn();
+
+  constructor(public url: string) {
+    FakeEventSource.instances.push(this);
+  }
+
+  refresh(data = "refresh") {
+    act(() => this.onmessage?.(new MessageEvent("message", { data })));
+  }
+}
 
 const response = (value: unknown) =>
   new Response(JSON.stringify(value), {
@@ -142,6 +161,11 @@ describe("payload and formatting", () => {
 });
 
 describe("dashboard interactions", () => {
+  beforeEach(() => {
+    FakeEventSource.instances = [];
+    vi.stubGlobal("EventSource", FakeEventSource);
+  });
+
   test("production opens measured data; demo stays explicitly selectable", async () => {
     vi.stubEnv("NEXT_PUBLIC_ENVIRONMENT", "production");
     vi.stubGlobal(
@@ -155,14 +179,32 @@ describe("dashboard interactions", () => {
       ),
     );
     render(<DashboardPage />);
+    const sourceTabs = screen.getByRole("group", {
+      name: "計測データの切り替え",
+    });
+    expect(within(sourceTabs).getAllByRole("tab")).toHaveLength(2);
+    expect(screen.queryByText("データの種類")).toBeNull();
+    expect(screen.queryByText("Raspberry Piの計測データ")).toBeNull();
     expect(
-      screen.getByRole("tab", { name: "実測" }).getAttribute("aria-selected"),
+      within(sourceTabs)
+        .getByRole("tab", { name: "実測" })
+        .getAttribute("aria-selected"),
     ).toBe("true");
     expect(await screen.findByText(/まだ計測データがありません/)).toBeTruthy();
+    const measuredStream = FakeEventSource.instances[0];
+    expect(new URL(measuredStream.url).pathname).toBe("/api/v1/events");
+    expect(new URL(measuredStream.url).searchParams.get("source")).toBe(
+      "measured",
+    );
     fireEvent.click(screen.getByRole("tab", { name: "デモ・再生" }));
     expect(await screen.findByText("降雪が少ない仮定です。")).toBeTruthy();
+    expect(screen.queryByText("エミュレーターの観測値・再生データ")).toBeNull();
+    expect(measuredStream.close).toHaveBeenCalledOnce();
+    expect(
+      new URL(FakeEventSource.instances[1].url).searchParams.get("source"),
+    ).toBe("simulation");
   });
-  test("renders calibrated and raw values, history, candidate reasons, mode switch and themes", async () => {
+  test("renders calibrated and raw values, history, candidate reasons, and mode switch", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: URL) =>
@@ -193,12 +235,7 @@ describe("dashboard interactions", () => {
       target: { value: "ds18b20:temperature_c" },
     });
     expect(screen.getByText("表示できる履歴がありません。")).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("テーマ"), {
-      target: { value: "dark" },
-    });
-    expect((screen.getByLabelText("テーマ") as HTMLSelectElement).value).toBe(
-      "dark",
-    );
+    expect(screen.queryByLabelText("テーマ")).toBeNull();
     fireEvent.click(screen.getByRole("tab", { name: "実測" }));
     expect(
       await screen.findByText(
@@ -218,7 +255,7 @@ describe("dashboard interactions", () => {
     vi.stubGlobal("fetch", mock);
     render(<DashboardPage />);
     await screen.findByText("降雪が少ない仮定です。");
-    fireEvent.click(screen.getByRole("button", { name: "更新する" }));
+    FakeEventSource.instances[0].refresh();
     expect(await screen.findByRole("alert")).toBeTruthy();
     expect(
       screen.getByText("前回取得したデータを表示しています。", {
@@ -226,7 +263,7 @@ describe("dashboard interactions", () => {
       }),
     ).toBeTruthy();
     expect(screen.getByText("-8,388,608")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "更新する" }));
+    FakeEventSource.instances[0].refresh();
     await vi.waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
     expect(screen.getByText("更新なし・要確認")).toBeTruthy();
   });
@@ -242,7 +279,73 @@ describe("dashboard interactions", () => {
     );
     render(<DashboardPage />);
     expect(await screen.findByRole("alert")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "更新する" }));
+    FakeEventSource.instances[0].refresh();
     expect(await screen.findByText("候補日の情報がありません。")).toBeTruthy();
   });
+
+  test("coalesces refresh notifications during an unfinished request and ignores closed streams", async () => {
+    let finishInitial!: (value: Response) => void;
+    const mock = vi
+      .fn()
+      .mockReturnValueOnce(
+        new Promise<Response>((resolve) => {
+          finishInitial = resolve;
+        }),
+      )
+      .mockResolvedValueOnce(response({ ...fixture, stale: true }));
+    vi.stubGlobal("fetch", mock);
+    const { unmount } = render(<DashboardPage />);
+    const stream = FakeEventSource.instances[0];
+    stream.refresh("unrecognized");
+    stream.refresh();
+    stream.refresh();
+    expect(mock).toHaveBeenCalledTimes(1);
+    await act(async () => finishInitial(response(fixture)));
+    expect(await screen.findByText("更新なし・要確認")).toBeTruthy();
+    expect(mock).toHaveBeenCalledTimes(2);
+    unmount();
+    stream.refresh();
+    expect(stream.close).toHaveBeenCalledOnce();
+    expect(mock).toHaveBeenCalledTimes(2);
+  });
+
+  test("polls while disconnected and stops polling after the stream recovers", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    const mock = vi.fn(() => Promise.resolve(response(fixture)));
+    vi.stubGlobal("fetch", mock);
+    render(<DashboardPage />);
+    await screen.findByText("降雪が少ない仮定です。");
+    const stream = FakeEventSource.instances[0];
+    await act(async () => stream.refresh());
+    expect(mock).toHaveBeenCalledTimes(2);
+    await act(async () => vi.advanceTimersByTimeAsync(30_000));
+    expect(mock).toHaveBeenCalledTimes(2);
+    act(() => stream.onerror?.());
+    await act(async () => vi.advanceTimersByTimeAsync(30_000));
+    expect(mock).toHaveBeenCalledTimes(3);
+    await act(async () => stream.refresh());
+    await act(async () => vi.advanceTimersByTimeAsync(30_000));
+    expect(mock).toHaveBeenCalledTimes(4);
+  });
+
+  test.each([
+    undefined,
+    class {
+      constructor() {
+        throw new Error("unsupported");
+      }
+    },
+  ])(
+    "uses automatic polling when EventSource cannot start",
+    async (eventSource) => {
+      vi.stubGlobal("EventSource", eventSource);
+      vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+      const mock = vi.fn(() => Promise.resolve(response(fixture)));
+      vi.stubGlobal("fetch", mock);
+      render(<DashboardPage />);
+      await screen.findByText("降雪が少ない仮定です。");
+      await act(async () => vi.advanceTimersByTimeAsync(30_000));
+      expect(mock).toHaveBeenCalledTimes(2);
+    },
+  );
 });

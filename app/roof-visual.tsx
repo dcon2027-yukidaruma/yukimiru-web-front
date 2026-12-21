@@ -102,16 +102,7 @@ export function RoofVisual({
   const depthState = actualDepthStatus(data, disconnected);
 
   return (
-    <section className="roof-visual" aria-labelledby="roof-visual-heading">
-      <div className="section-heading roof-visual-heading">
-        <div>
-          <h2 id="roof-visual-heading">3Dで屋根雪を見る</h2>
-          <p>
-            家のまわりを回転して、仮想の積雪とセンサーの配置を確認できます。
-          </p>
-        </div>
-        <span className="badge neutral">模式図</span>
-      </div>
+    <section className="roof-visual" aria-label="屋根雪の3Dモデル">
       <div className="roof-visual-grid">
         <div className="roof-model-column">
           <div className="roof-model-stage">
@@ -132,20 +123,14 @@ export function RoofVisual({
                 aria-pressed={mode === "sensors"}
                 onClick={() => setMode("sensors")}
               >
-                センサー配置
+                センサー配置（参考）
               </button>
             </div>
-            <div className="roof-model-label">
-              {mode === "snow" ? (
-                <>
-                  仮想積雪（デモ）<strong>{depth} cm</strong>
-                </>
-              ) : (
-                <>
-                  配置イメージ<strong>模式図</strong>
-                </>
-              )}
-            </div>
+            {mode === "snow" && (
+              <div className="roof-model-label">
+                仮想積雪（デモ）<strong>{depth} cm</strong>
+              </div>
+            )}
             <div
               className="roof-viewport"
               role="group"
@@ -297,9 +282,6 @@ export function RoofVisual({
                 </span>
                 <p>{marker.description}</p>
               </div>
-              <p className="roof-marker-reference">
-                配置イメージ（参考資料に基づく模式図）。開発中の模擬屋根仕様（32°）を一般住宅に置き換えています。実際の設置座標や配線経路は未確認です。
-              </p>
               <p>
                 <a
                   href="https://github.com/dcon2027-yukidaruma/yukimiru_hardware/blob/main/params/project_spec.yaml"

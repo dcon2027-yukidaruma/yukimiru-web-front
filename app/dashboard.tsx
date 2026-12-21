@@ -1,15 +1,16 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Button, TextLink } from "@openameba/spindle-ui";
+import { TextLink } from "@openameba/spindle-ui";
 import { UnderlineTab } from "@openameba/spindle-ui/NavigationTab";
 import { Table } from "@openameba/spindle-ui/Table";
 import { InlineNotification } from "@openameba/spindle-ui";
 import { RoofVisual } from "./roof-visual";
+import { WeatherForecast } from "./weather-forecast";
 import {
   type Dashboard,
   type Source,
-  deviceId,
+  dashboardEventsUrl,
   fetchDashboard,
   formatTime,
   formatValue,
@@ -50,10 +51,9 @@ export function DashboardPage() {
       ? "measured"
       : "simulation";
   const [source, setSource] = useState<Source>(initialSource);
-  const [theme, setTheme] = useState("system");
   const [active, setActive] = useState("main");
   return (
-    <div className="shell" data-theme={theme}>
+    <div className="shell">
       <a className="skip" href="#main">
         本文へ移動
       </a>
@@ -85,37 +85,18 @@ export function DashboardPage() {
               </a>
             ))}
           </nav>
-          <label className="theme-control">
-            テーマ{" "}
-            <select
-              value={theme}
-              onChange={(event) => setTheme(event.target.value)}
-            >
-              <option value="system">端末に合わせる</option>
-              <option value="light">ライト</option>
-              <option value="dark">ダーク</option>
-            </select>
-          </label>
         </div>
       </header>
       <main id="main">
-        <div className="mode-notice" role="status">
-          <div className="band-inner">
-            <strong>{sourceLabels[source]}</strong>
-            <span>
-              {source === "simulation"
-                ? "エミュレーターの観測値・再生データ"
-                : "Raspberry Piの計測データ"}
-            </span>
-          </div>
-        </div>
-        <div className="source-tabs">
-          <div className="band-inner">
-            <span className="source-label">データの種類</span>
+        <div
+          className="source-tabs"
+          role="group"
+          aria-label="計測データの切り替え"
+        >
+          <div className="source-tabs-inner">
             <UnderlineTab
               defaultSelectedId={initialSource}
               options={sourceOptions}
-              hasBorder
               onClick={(_, id) => setSource(id as Source)}
             />
           </div>
@@ -136,11 +117,6 @@ export function DashboardPage() {
           hidden
         />
       </main>
-      <footer className="footer">
-        <strong>ユキミル</strong>
-        <span>屋根雪の計測と可視化・試作版</span>
-        <span>時刻は日本標準時（JST）で表示</span>
-      </footer>
     </div>
   );
 }
@@ -148,54 +124,91 @@ export function DashboardPage() {
 function DashboardContent({ source }: { source: Source }) {
   const [data, setData] = useState<Dashboard | null>(null);
   const [error, setError] = useState(false);
-  const [request, setRequest] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
     let inFlight = false;
+    let queued = false;
+    let streamReady = false;
+    let interval: number | undefined;
+    let events: EventSource | undefined;
+
+    function startFallback() {
+      if (interval === undefined && !controller.signal.aborted) {
+        interval = window.setInterval(load, refreshMilliseconds);
+      }
+    }
+
+    function stopFallback() {
+      if (interval !== undefined) {
+        window.clearInterval(interval);
+        interval = undefined;
+      }
+    }
+
     async function load() {
-      if (inFlight) return;
+      if (controller.signal.aborted) return;
+      if (inFlight) {
+        queued = true;
+        return;
+      }
       inFlight = true;
       try {
         const result = await fetchDashboard(source, controller.signal);
         if (!controller.signal.aborted) {
           setData(result);
           setError(false);
+          if (streamReady) stopFallback();
         }
       } catch {
-        if (!controller.signal.aborted) setError(true);
+        if (!controller.signal.aborted) {
+          setError(true);
+          startFallback();
+        }
       } finally {
         inFlight = false;
+        if (queued) {
+          queued = false;
+          void load();
+        }
       }
     }
     void load();
-    const interval = window.setInterval(load, refreshMilliseconds);
+    startFallback();
+    if (typeof EventSource === "function") {
+      try {
+        events = new EventSource(dashboardEventsUrl(source));
+        events.onmessage = (event) => {
+          if (event.data !== "refresh" || controller.signal.aborted) return;
+          streamReady = true;
+          void load();
+        };
+        events.onerror = () => {
+          streamReady = false;
+          startFallback();
+        };
+      } catch {
+        // The periodic refresh continues in environments where SSE cannot start.
+      }
+    }
     return () => {
       controller.abort();
-      window.clearInterval(interval);
+      events?.close();
+      stopFallback();
     };
-  }, [source, request]);
+  }, [source]);
   return (
     <>
       <div className="page-heading">
         <div>
           <h1>屋根雪のようす</h1>
           <p>
-            観測地点 <strong>{deviceId}</strong> ・ 最終計測{" "}
+            最終計測{" "}
             <strong>
               {data?.latest
                 ? `${formatTime(data.latest.observed_at)} JST`
                 : "未取得"}
             </strong>
           </p>
-        </div>
-        <div className="secondary-button">
-          <Button
-            variant="contained"
-            size="medium"
-            onClick={() => setRequest((value) => value + 1)}
-          >
-            更新する
-          </Button>
         </div>
       </div>
       {error && (
@@ -220,9 +233,10 @@ function DashboardContent({ source }: { source: Source }) {
         </p>
       )}
       <RoofVisual data={data} source={source} disconnected={error} />
+      {data && <SnapshotFeature data={data} disconnected={error} />}
+      <WeatherForecast />
       {data && (
         <>
-          <SnapshotFeature data={data} disconnected={error} />
           <CandidateSection data={data} disconnected={error} />
           <section className="section" aria-labelledby="sensors-heading">
             <div className="section-heading">
@@ -306,7 +320,7 @@ function DashboardContent({ source }: { source: Source }) {
               <div>
                 <dt>実際の気象予報</dt>
                 <dd>
-                  未連携。候補日のデモは仮定の予報シナリオを使用しています。
+                  Open-Meteoの長岡市周辺の週間予報です。候補日のデモは仮定の予報シナリオを使用しています。
                 </dd>
               </div>
             </dl>

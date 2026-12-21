@@ -8,6 +8,7 @@ body {
   line-height: 1.65;
 }
 :root {
+  color-scheme: light dark;
   /* Spindle Theme Colors use official Primitive Colors in both appearances. */
   --color-background: light-dark(var(--white-100), var(--gray-90));
   --color-surface-primary: light-dark(var(--white-100), var(--gray-90));
@@ -81,13 +82,6 @@ body {
   min-height: 100dvh;
   background: var(--base);
   color: var(--text);
-  color-scheme: light dark;
-}
-.shell[data-theme="dark"] {
-  color-scheme: dark;
-}
-.shell[data-theme="light"] {
-  color-scheme: light;
 }
 
 a {
@@ -148,7 +142,7 @@ p {
   background: var(--surface);
 }
 .site-nav,
-.band-inner,
+.source-tabs-inner,
 .content {
   max-width: 1128px;
   padding-inline: var(--spacing-absolute-spacing-lv8);
@@ -201,53 +195,8 @@ p {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.theme-control {
-  margin-left: auto;
-  color: var(--muted);
-  font-size: 13px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  white-space: nowrap;
-}
-.theme-control select {
-  font-size: 13px;
-}
-.mode-notice {
-  background: var(--primary-green-70);
-  color: var(--white-100);
-}
-.mode-notice .band-inner {
-  min-height: 44px;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px 16px;
-  padding-block: 8px;
-  font-size: 14px;
-  line-height: 1.35;
-}
-.mode-notice strong {
-  font-size: 15px;
-  white-space: nowrap;
-}
-.mode-notice span {
-  color: var(--white-100);
-}
 .source-tabs {
   border-bottom: 1px solid var(--line);
-}
-.source-tabs .band-inner {
-  display: flex;
-  align-items: center;
-  gap: 24px;
-}
-.source-label {
-  color: var(--muted);
-  font-weight: 700;
-  font-size: 13px;
-  flex-shrink: 0;
 }
 .source-tabs .spui-UnderlineTab {
   width: min(360px, 100%);
@@ -279,12 +228,6 @@ h1 {
 .page-heading p strong {
   font-weight: 650;
   color: var(--text);
-}
-.secondary-button {
-  flex-shrink: 0;
-}
-.secondary-button .spui-Button {
-  min-height: 44px;
 }
 .error-notice {
   margin-block: 12px;
@@ -631,17 +574,6 @@ summary {
   color: var(--muted);
   font-size: 13px;
 }
-.footer {
-  border-top: 1px solid var(--line);
-  color: var(--muted);
-  padding: 20px 24px;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  align-items: center;
-  gap: 8px 18px;
-  font-size: 13px;
-}
 @media (max-width: 840px) {
   .site-nav {
     gap: 16px;
@@ -656,7 +588,7 @@ summary {
 }
 @media (max-width: 640px) {
   .site-nav,
-  .band-inner,
+  .source-tabs-inner,
   .content {
     padding-inline: 16px;
   }
@@ -669,14 +601,6 @@ summary {
   }
   .brand-mark {
     font-size: 22px;
-  }
-  .theme-control {
-    font-size: 12px;
-    gap: 4px;
-  }
-  .theme-control select {
-    padding-inline: 4px;
-    min-height: 44px;
   }
   .site-navigation {
     position: fixed;
@@ -709,26 +633,8 @@ summary {
   .site-navigation a[aria-current="location"] {
     font-weight: 750;
   }
-  .mode-notice .band-inner {
-    min-height: 36px;
-    padding-block: 7px;
-    gap: 2px 6px;
-    font-size: 12px;
-  }
-  .mode-notice strong {
-    font-size: 13px;
-  }
-  .mode-notice span {
-    font-size: 11px;
-  }
-  .source-tabs .band-inner {
-    gap: 12px;
-  }
-  .source-label {
-    font-size: 12px;
-  }
   .content {
-    padding-block: 16px 36px;
+    padding-block: 16px calc(96px + env(safe-area-inset-bottom));
   }
   .page-heading {
     margin-bottom: 12px;
@@ -744,11 +650,6 @@ summary {
   }
   .page-heading p strong {
     display: inline-block;
-  }
-  .secondary-button .spui-Button {
-    font-size: 13px;
-    padding-inline: 12px;
-    min-height: 44px;
   }
   .feature-shelf {
     padding-block: 12px;
@@ -840,28 +741,16 @@ summary {
   .time-axis {
     font-size: 12px;
   }
-  .footer {
-    padding-bottom: calc(80px + env(safe-area-inset-bottom));
-  }
 }
 @media (max-width: 340px) {
-  .mode-notice span {
-    display: none;
-  }
   .feature-shelf dd {
     font-size: 23px;
-  }
-  .theme-control {
-    gap: 2px;
   }
 }
 
 /* Interactive model: preserve the compact editorial dashboard structure. */
 .roof-visual {
   margin-block: 16px 24px;
-}
-.roof-visual-heading {
-  margin-bottom: 12px;
 }
 .roof-visual-grid {
   display: grid;
@@ -1145,10 +1034,6 @@ summary {
 }
 .roof-marker-detail p {
   margin-top: 6px;
-}
-.roof-marker-reference {
-  padding-top: 8px;
-  border-top: 1px solid var(--line);
 }
 .roof-sensor-panel a {
   color: var(--accent-ink);

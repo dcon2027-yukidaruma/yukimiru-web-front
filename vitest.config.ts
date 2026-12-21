@@ -8,6 +8,7 @@ export default defineConfig({
       include: [
         "lib/**/*.ts",
         "app/dashboard.tsx",
+        "app/weather-forecast.tsx",
         "app/roof-*.{ts,tsx}",
         "worker/**/*.js",
       ],

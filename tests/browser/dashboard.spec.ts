@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./test";
 import { emptyDashboard, fixture } from "../fixtures";
+import type { Dashboard } from "../../lib/dashboard";
 
 const dashboardRoute = "**/api/v1/dashboard?*";
 const api = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8080";
@@ -11,8 +12,36 @@ async function waitForDashboard(page: Page) {
   ).toBeVisible();
 }
 
+async function mockEventStream(page: Page) {
+  await page.addInitScript(() => {
+    const streams = new Set<TestEventSource>();
+    class TestEventSource {
+      onmessage?: (event: MessageEvent) => void;
+      constructor() {
+        streams.add(this);
+      }
+      close() {
+        streams.delete(this);
+      }
+    }
+    Object.defineProperty(window, "EventSource", { value: TestEventSource });
+    window.addEventListener("test-dashboard-refresh", () => {
+      for (const stream of streams) {
+        stream.onmessage?.(new MessageEvent("message", { data: "refresh" }));
+      }
+    });
+  });
+}
+
+async function notifyRefresh(page: Page) {
+  await page.evaluate(() =>
+    window.dispatchEvent(new Event("test-dashboard-refresh")),
+  );
+}
+
 test.beforeEach(async ({ page }, testInfo) => {
   if (testInfo.project.name === "integration") {
+    await mockEventStream(page);
     await page.route(dashboardRoute, async (route) => {
       const source = new URL(route.request().url()).searchParams.get("source");
       await route.fulfill({
@@ -38,6 +67,19 @@ test("loads simulation data, displays origin, calibration, uncertainty and chart
   }
   await page.goto("/");
   await waitForDashboard(page);
+  const sourceTabs = page.getByRole("group", { name: "計測データの切り替え" });
+  await expect(sourceTabs.getByRole("tab")).toHaveCount(2);
+  await expect(page.getByText("データの種類")).toHaveCount(0);
+  await expect(page.locator(".mode-notice")).toHaveCount(0);
+  await expect(
+    sourceTabs.getByRole("tab", { name: "デモ・再生" }),
+  ).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByText("観測地点", { exact: false })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "更新する" })).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "3Dで屋根雪を見る" }),
+  ).toHaveCount(0);
+  await expect(page.locator("footer")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "除雪候補日" })).toBeVisible();
   await expect(
     page.getByText("安全性を保証するものではありません。"),
@@ -69,7 +111,13 @@ test("loads simulation data, displays origin, calibration, uncertainty and chart
   const temp = page.getByLabel("グラフの項目");
   await temp.selectOption("hx711_10kg:counts");
   await expect(page.getByRole("img", { name: /ロードセル/ })).toBeVisible();
-  await page.getByRole("tab", { name: "実測" }).click();
+  await sourceTabs.getByRole("tab", { name: "デモ・再生" }).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(sourceTabs.getByRole("tab", { name: "実測" })).toBeFocused();
+  await expect(sourceTabs.getByRole("tab", { name: "実測" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
   await waitForDashboard(page);
   await expect(page.getByText(/まだ計測データがありません/)).toBeVisible();
   await expect(
@@ -84,6 +132,7 @@ test("loads simulation data, displays origin, calibration, uncertainty and chart
 test("shows refresh failure without silently losing previous values, then recovers", async ({
   page,
 }) => {
+  if (test.info().project.name === "e2e") await mockEventStream(page);
   await page.route(dashboardRoute, (route) => route.abort());
   await page.goto("/");
   await expect(
@@ -97,12 +146,12 @@ test("shows refresh failure without silently losing previous values, then recove
     await page.route(dashboardRoute, (route) =>
       route.fulfill({ json: fixture }),
     );
-  await page.getByRole("button", { name: "更新する" }).click();
+  await notifyRefresh(page);
   await waitForDashboard(page);
   await page.route(dashboardRoute, (route) =>
     route.fulfill({ status: 503, body: "offline" }),
   );
-  await page.getByRole("button", { name: "更新する" }).click();
+  await notifyRefresh(page);
   await expect(
     page
       .getByRole("alert")
@@ -120,7 +169,7 @@ test("shows refresh failure without silently losing previous values, then recove
     await page.route(dashboardRoute, (route) =>
       route.fulfill({ json: fixture }),
     );
-  await page.getByRole("button", { name: "更新する" }).click();
+  await notifyRefresh(page);
   await expect(
     page
       .getByRole("alert")
@@ -128,22 +177,43 @@ test("shows refresh failure without silently losing previous values, then recove
   ).toHaveCount(0);
 });
 
-test("mobile theme and readable layout", async ({ page }) => {
+test("follows the system theme and keeps a readable mobile layout", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 375, height: 812 });
+  await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("/");
   await waitForDashboard(page);
-  await page.getByLabel("テーマ").selectOption("dark");
-  await expect(page.locator(".shell")).toHaveAttribute("data-theme", "dark");
+  const sourceTabs = page.getByRole("group", { name: "計測データの切り替え" });
+  await expect(
+    sourceTabs.getByRole("tab", { name: "デモ・再生" }),
+  ).toBeVisible();
+  await expect(sourceTabs.getByRole("tab", { name: "実測" })).toBeVisible();
+  await expect(page.locator(".mode-notice")).toHaveCount(0);
+  await expect(page.getByLabel("テーマ", { exact: true })).toHaveCount(0);
+  await expect(page.locator(".shell")).toHaveCSS(
+    "background-color",
+    "rgb(20, 30, 37)",
+  );
+  await expect(page.locator(".shell")).toHaveCSS("color", "rgb(255, 255, 255)");
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(375);
-  await page.getByLabel("テーマ").selectOption("light");
-  await expect(page.locator(".shell")).toHaveAttribute("data-theme", "light");
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect(page.locator(".shell")).toHaveCSS(
+    "background-color",
+    "rgb(255, 255, 255)",
+  );
+  await expect(page.locator(".shell")).toHaveCSS("color", "rgb(8, 18, 26)");
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(375);
 });
 
 test("rejects malformed data and recovers with source-specific data", async ({
   page,
 }, testInfo) => {
+  if (testInfo.project.name === "e2e") await mockEventStream(page);
   await page.route(dashboardRoute, (route) =>
     route.fulfill({ json: { ...fixture, source: "measured" } }),
   );
@@ -158,14 +228,14 @@ test("rejects malformed data and recovers with source-specific data", async ({
     await page.route(dashboardRoute, (route) =>
       route.fulfill({ json: { ...fixture, candidates: [] } }),
     );
-    await page.getByRole("button", { name: "更新する" }).click();
+    await notifyRefresh(page);
     await expect(page.getByText("候補日の情報がありません。")).toBeVisible();
     await expect(page.getByText("CRC error")).toBeVisible();
     await expect(page.getByText("未接続")).toBeVisible();
     await page.getByLabel("グラフの項目").selectOption("ds18b20:temperature_c");
     await expect(page.getByText("表示できる履歴がありません。")).toBeVisible();
   } else {
-    await page.getByRole("button", { name: "更新する" }).click();
+    await notifyRefresh(page);
     await waitForDashboard(page);
     await expect(page.getByRole("img").first()).toBeVisible();
   }
@@ -221,6 +291,8 @@ test("3D roof snow uses WASM, supports camera rotation and schematic sensors", a
   await expect(
     page.getByRole("heading", { name: "センサーと計測装置" }),
   ).toBeVisible();
+  await expect(page.getByText("配置イメージ", { exact: false })).toHaveCount(0);
+  await expect(page.getByText("模式図", { exact: false })).toHaveCount(0);
   await page.getByLabel("装置を選ぶ").selectOption("hx711_10kg");
   await expect(page.locator(".roof-marker-detail")).toContainText(
     "ロードセル 10kg用",
@@ -266,4 +338,72 @@ test("3D gracefully falls back and retries unavailable WASM", async ({
   await expect(
     page.getByRole("heading", { name: "現在の計測値" }),
   ).toBeVisible();
+});
+
+test("automatically refreshes the displayed data after an ingestion notification", async ({
+  page,
+  request,
+}, testInfo) => {
+  const actualStream = testInfo.project.name === "e2e";
+  const streamResponse = actualStream
+    ? page.waitForResponse(
+        (result) => result.url().includes("/api/v1/events?") && result.ok(),
+      )
+    : undefined;
+  await page.goto("/");
+  await waitForDashboard(page);
+  const temperature = page.locator(".feature-shelf dd").first();
+  const initialTemperature = await temperature.innerText();
+  const nextTemperature = initialTemperature.includes("33.3") ? 34.4 : 33.3;
+
+  if (streamResponse) {
+    const stream = await streamResponse;
+    expect(stream.headers()["content-type"]).toContain("text/event-stream");
+    const initial = await request.get(
+      `${api}/api/v1/dashboard?device_id=roof-01&source=simulation`,
+    );
+    const data: Dashboard = await initial.json();
+    const token = process.env.YUKIMIRU_INGEST_TOKEN;
+    const response = await request.post(`${api}/api/v1/readings`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      data: {
+        device_id: "roof-01",
+        source: "simulation",
+        observed_at: new Date().toISOString(),
+        readings: {
+          ...data.latest?.readings,
+          am2302: {
+            status: "ok",
+            values: { temperature_c: nextTemperature, humidity_percent: 80 },
+          },
+        },
+      },
+    });
+    expect(response.ok()).toBeTruthy();
+  } else {
+    await page.route(dashboardRoute, (route) =>
+      route.fulfill({
+        json: {
+          ...fixture,
+          latest: {
+            ...fixture.latest,
+            readings: {
+              ...fixture.latest!.readings,
+              am2302: {
+                status: "ok",
+                values: {
+                  temperature_c: nextTemperature,
+                  humidity_percent: 80,
+                },
+              },
+            },
+          },
+        },
+      }),
+    );
+    await notifyRefresh(page);
+  }
+  await expect(temperature).toContainText(String(nextTemperature), {
+    timeout: 10_000,
+  });
 });

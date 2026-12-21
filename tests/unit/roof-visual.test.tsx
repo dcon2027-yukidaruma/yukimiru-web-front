@@ -129,7 +129,7 @@ test("snow slider, camera keyboard and sensor marker selection are explicitly sc
     "Escape",
   ])
     fireEvent.keyDown(viewport, { key });
-  fireEvent.click(screen.getByRole("button", { name: "センサー配置" }));
+  fireEvent.click(screen.getByRole("button", { name: "センサー配置（参考）" }));
   expect(screen.getByText("計測データあり")).toBeTruthy();
   fireEvent.change(screen.getByLabelText("装置を選ぶ"), {
     target: { value: "hx711_10kg" },
@@ -169,7 +169,7 @@ test("missing WebGL retains the measured and demonstration conditions", async ()
   fireEvent.keyDown(screen.getByRole("group", { name: /家の3Dモデル/ }), {
     key: "ArrowLeft",
   });
-  fireEvent.click(screen.getByRole("button", { name: "センサー配置" }));
+  fireEvent.click(screen.getByRole("button", { name: "センサー配置（参考）" }));
   expect(screen.getAllByText("未取得")).toHaveLength(2);
 });
 

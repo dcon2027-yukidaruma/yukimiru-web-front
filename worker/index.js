@@ -12,6 +12,7 @@ async function forwardApi(request, url) {
     headers: requestHeaders,
     body: request.body,
     duplex: "half",
+    signal: request.signal,
   });
   try {
     const response = await fetch(upstream, {
@@ -19,7 +20,12 @@ async function forwardApi(request, url) {
       cache: "no-store",
     });
     const headers = new Headers(response.headers);
-    headers.set("Cache-Control", "no-store");
+    headers.set(
+      "Cache-Control",
+      headers.get("Content-Type")?.startsWith("text/event-stream")
+        ? "no-store, no-transform"
+        : "no-store",
+    );
     return new Response(response.body, {
       status: response.status,
       statusText: response.statusText,
