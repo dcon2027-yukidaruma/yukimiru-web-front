@@ -220,7 +220,7 @@ describe("weather shelf", () => {
     expect(screen.queryByText("次の候補（気象条件）")).toBeNull();
     expect(container.querySelector(".skeleton")).toBeNull();
     expect(screen.getByText("新潟県長岡市周辺")).toBeTruthy();
-    expect(screen.getByText(/9:00 取得/)).toBeTruthy();
+    expect(screen.queryByText(/9:00 取得/)).toBeNull();
     expect(screen.queryByText(/安全性を保証/)).toBeNull();
     expect(screen.queryByText("予想降雪量（1日合計）")).toBeNull();
   });

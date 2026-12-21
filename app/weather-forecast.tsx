@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { SegmentedControl } from "@openameba/spindle-ui";
-import { formatTime, formatValue } from "../lib/dashboard";
+import { formatValue } from "../lib/dashboard";
 import {
   fetchWeather,
   formatForecastDate,
@@ -70,33 +70,26 @@ export function SnowOutlook({
 
   return (
     <section className="section" aria-labelledby="snow-outlook-heading">
-      <div className="section-heading">
+      <div className={`section-heading ${styles.heading}`}>
         <div>
           <h2 id="snow-outlook-heading">降雪・除雪の見通し</h2>
           <p>{forecast?.location ?? "新潟県長岡市周辺"}</p>
-        </div>
-        <div className={styles.meta}>
           {forecast?.status === "stale" && (
             <span className="badge warning" role="status">
               前回取得した予報
             </span>
           )}
-          {forecast?.fetched_at && (
-            <time dateTime={forecast.fetched_at}>
-              {formatTime(forecast.fetched_at)} 取得
-            </time>
-          )}
         </div>
-      </div>
-      <div className={styles.rangeControl} role="group" aria-label="表示期間">
-        <SegmentedControl
-          selectedId={range}
-          options={rangeOptions}
-          onClick={(_, id) => {
-            if (id === "24h" || id === "7d") onRangeChange(id);
-          }}
-          size="medium"
-        />
+        <div className={styles.rangeControl} role="group" aria-label="表示期間">
+          <SegmentedControl
+            selectedId={range}
+            options={rangeOptions}
+            onClick={(_, id) => {
+              if (id === "24h" || id === "7d") onRangeChange(id);
+            }}
+            size="medium"
+          />
+        </div>
       </div>
       {error || forecast?.status === "unavailable" ? (
         <p className="empty" role="status">
