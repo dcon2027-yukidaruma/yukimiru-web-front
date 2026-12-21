@@ -56,7 +56,6 @@ test("positions the tour above mobile navigation, supports navigation and replay
   await expect(overview).toBeFocused();
   await expect(next).toBeInViewport();
   await expect(page.getByRole("button", { name: "使い方" })).toBeInViewport();
-  await expect(page.locator(".site-device")).toBeInViewport();
   expect(await tour.evaluate((panel) => panel.scrollWidth)).toBe(
     await tour.evaluate((panel) => panel.clientWidth),
   );

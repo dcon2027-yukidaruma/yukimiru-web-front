@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
-import Link from "next/link";
 import {
   distanceCmMetric,
   formatValue,
@@ -183,14 +182,6 @@ export function RoofVisual({
                 <dd>{referenceDistance}</dd>
               </div>
             </dl>
-            <p>
-              <Link
-                className="spui-TextLink spui-TextLink--subtle"
-                href="/settings/"
-              >
-                積雪深の設定
-              </Link>
-            </p>
           </div>
         </div>
       </div>

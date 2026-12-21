@@ -11,6 +11,7 @@
 }
 .trigger {
   flex-shrink: 0;
+  margin-inline-start: auto;
 }
 .trigger:hover,
 .skip:hover {
