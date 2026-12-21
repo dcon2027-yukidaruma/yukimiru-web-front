@@ -1,17 +1,11 @@
-.meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 3px 10px;
-  align-items: baseline;
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.5;
-  font-variant-numeric: tabular-nums;
+.heading:global(.section-heading) {
+  align-items: center;
+  flex-wrap: nowrap;
 }
 
 .rangeControl {
-  max-width: 200px;
-  margin-bottom: 12px;
+  flex: none;
+  width: min(200px, 40%);
 }
 
 .summary {
