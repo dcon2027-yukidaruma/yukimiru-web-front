@@ -6,7 +6,7 @@
 
 ## ビルド・検証
 
-Rustupで`rust-toolchain.toml`に指定したRust 1.91.1と`wasm32-unknown-unknown`ターゲットを利用します。wasm-bindgen CLI 0.2.105をインストールしてからリポジトリのルートで次を実行します。
+Rustupで`rust-toolchain.toml`に指定したRust 1.91.1と`wasm32-unknown-unknown`ターゲットを利用します。wasm-bindgen CLI 0.2.105をインストールしてからリポジトリのルートで次を実行します。CIでは同じバージョンの公式配布バイナリーをSHA-256で照合してインストールします。
 
 ```sh
 cargo +1.91.1 install wasm-bindgen-cli --version 0.2.105 --locked

@@ -24,7 +24,7 @@ jobs:
       - name: Install the Rust WebAssembly toolchain
         run: rustup toolchain install 1.91.1 --profile minimal --target wasm32-unknown-unknown --component rustfmt --component clippy
       - name: Install wasm-bindgen CLI
-        run: cargo +1.91.1 install wasm-bindgen-cli --version 0.2.105 --locked
+        run: bash scripts/install-wasm-bindgen-ci.sh
       - run: cargo +1.91.1 fmt --manifest-path rust/roof-snow/Cargo.toml --check
       - run: cargo +1.91.1 clippy --locked --all-targets --manifest-path rust/roof-snow/Cargo.toml -- -D warnings
       - run: cargo +1.91.1 clippy --locked --target wasm32-unknown-unknown --manifest-path rust/roof-snow/Cargo.toml -- -D warnings
@@ -54,7 +54,7 @@ jobs:
       - name: Install the Rust WebAssembly toolchain
         run: rustup toolchain install 1.91.1 --profile minimal --target wasm32-unknown-unknown --component rustfmt --component clippy
       - name: Install wasm-bindgen CLI
-        run: cargo +1.91.1 install wasm-bindgen-cli --version 0.2.105 --locked
+        run: bash scripts/install-wasm-bindgen-ci.sh
       - run: npx playwright install --with-deps chromium
       - run: BROWSER_COVERAGE=1 npm run build
       - run: npm run test:integration
@@ -110,7 +110,7 @@ jobs:
       - name: Install the Rust WebAssembly toolchain
         run: rustup toolchain install 1.91.1 --profile minimal --target wasm32-unknown-unknown --component rustfmt --component clippy
       - name: Install wasm-bindgen CLI
-        run: cargo +1.91.1 install wasm-bindgen-cli --version 0.2.105 --locked
+        run: bash scripts/install-wasm-bindgen-ci.sh
       - run: npx playwright install --with-deps chromium
       - run: BROWSER_COVERAGE=1 npm run build
       - name: Start Go, MariaDB, Redis and Traefik
@@ -169,7 +169,7 @@ jobs:
       - name: Install the Rust WebAssembly toolchain
         run: rustup toolchain install 1.91.1 --profile minimal --target wasm32-unknown-unknown --component rustfmt --component clippy
       - name: Install wasm-bindgen CLI
-        run: cargo +1.91.1 install wasm-bindgen-cli --version 0.2.105 --locked
+        run: bash scripts/install-wasm-bindgen-ci.sh
       - name: Build static site
         run: npm run build
         env:
