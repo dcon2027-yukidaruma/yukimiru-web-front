@@ -382,67 +382,6 @@ h3 {
   background: var(--error-surface);
   color: var(--error-ink);
 }
-.candidate-list {
-  list-style: none;
-  padding: 3px 3px 8px;
-  margin-inline: -3px;
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(116px, 1fr);
-  gap: 8px;
-  overflow-x: auto;
-  scroll-snap-type: x proximity;
-  scrollbar-width: thin;
-}
-.candidate-list li {
-  min-width: 0;
-  scroll-snap-align: start;
-}
-.candidate-day {
-  display: grid;
-  gap: 8px;
-  place-items: center;
-  min-height: 76px;
-  width: 100%;
-  padding: 10px 6px 12px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--color-surface-secondary);
-  color: var(--text);
-  cursor: pointer;
-}
-.candidate-day[aria-pressed="true"] {
-  border-color: var(--accent);
-  background: var(--accent-surface);
-}
-.candidate-list[aria-hidden="true"] .candidate-day {
-  cursor: default;
-}
-.candidate-day time {
-  font-size: 14px;
-  font-weight: normal;
-  font-variant-numeric: tabular-nums;
-}
-.candidate-detail {
-  padding-top: 12px;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 16px;
-  border-top: 1px solid var(--line);
-  font-size: 13px;
-}
-.candidate-reason {
-  font-size: 15px;
-}
-.candidate-detail dl {
-  color: var(--muted);
-}
-.candidate-detail dt {
-  font-weight: normal;
-}
-.candidate-detail dl > div + div {
-  margin-top: 4px;
-}
 .safety-notice {
   display: flex;
   align-items: flex-start;
@@ -741,33 +680,6 @@ summary {
   }
   h2 {
     font-size: 18px;
-  }
-  .candidate-list {
-    grid-auto-columns: minmax(108px, 1fr);
-  }
-  .candidate-day {
-    min-height: 68px;
-    padding: 8px 4px;
-    gap: 6px;
-  }
-  .candidate-day time {
-    font-size: 13px;
-  }
-  .candidate-detail {
-    grid-template-columns: 1fr;
-    gap: 6px;
-    padding-top: 8px;
-  }
-  .candidate-reason {
-    font-size: 14px;
-  }
-  .candidate-detail dl > div {
-    display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-  .candidate-detail dl > div + div {
-    margin-top: 2px;
   }
   .safety-notice {
     font-size: 12px;

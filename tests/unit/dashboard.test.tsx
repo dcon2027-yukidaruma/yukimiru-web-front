@@ -21,7 +21,7 @@ import {
 } from "../../lib/dashboard";
 import { emptyDashboard, fixture } from "../fixtures";
 
-vi.mock("../../app/weather-forecast", () => ({ WeatherForecast: () => null }));
+vi.mock("../../app/weather-forecast", () => ({ SnowOutlook: () => null }));
 
 afterEach(() => {
   cleanup();
@@ -233,14 +233,14 @@ describe("dashboard interactions", () => {
       "measured",
     );
     fireEvent.click(screen.getByRole("tab", { name: "デモ・再生" }));
-    expect(await screen.findByText("降雪が少ない仮定です。")).toBeTruthy();
+    expect(await screen.findByText("CRC error")).toBeTruthy();
     expect(screen.queryByText("エミュレーターの観測値・再生データ")).toBeNull();
     expect(measuredStream.close).toHaveBeenCalledOnce();
     expect(
       new URL(FakeEventSource.instances[1].url).searchParams.get("source"),
     ).toBe("simulation");
   });
-  test("renders calibrated and raw values, candidate reasons, and mode switch", async () => {
+  test("renders calibrated and raw values and switches modes", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: URL) =>
@@ -252,14 +252,8 @@ describe("dashboard interactions", () => {
       ),
     );
     renderDashboard();
-    expect(await screen.findByText("降雪が少ない仮定です。")).toBeTruthy();
-    expect(screen.getByText("2026/12/22").getAttribute("datetime")).toBe(
-      "2026-12-22",
-    );
-    fireEvent.click(screen.getByRole("button", { name: /2026\/12\/22/ }));
-    expect(screen.getByText("必要な情報がありません。")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /2026\/12\/21/ }));
-    expect(screen.getByText("降雪が少ない仮定です。")).toBeTruthy();
+    expect(await screen.findByText("CRC error")).toBeTruthy();
+    expect(screen.queryByText("降雪が少ない仮定です。")).toBeNull();
     const navigation = within(
       screen.getByRole("navigation", { name: "サイト内の移動" }),
     );
@@ -273,7 +267,7 @@ describe("dashboard interactions", () => {
       navigation.getByRole("link", { name: "履歴" }).getAttribute("href"),
     ).toMatch(/^\/history\/?$/);
     expect(screen.queryByText(/選択日/)).toBeNull();
-    expect(screen.getByText("仮定の条件です。")).toBeTruthy();
+    expect(screen.queryByText("仮定の条件です。")).toBeNull();
     expect(screen.queryByText("仮定の予報シナリオ（デモ）")).toBeNull();
     expect(screen.queryByRole("heading", { name: "データの出典" })).toBeNull();
     expect(screen.queryByText("出典について")).toBeNull();
@@ -296,9 +290,6 @@ describe("dashboard interactions", () => {
         "まだ計測データがありません。Raspberry Piまたはエミュレーターからデータを送信してください。",
       ),
     ).toBeTruthy();
-    expect(
-      screen.getByText("新しい計測がないため、判定できません。"),
-    ).toBeTruthy();
   });
   test("retains previous observations on failure, recovers after retry", async () => {
     const mock = vi
@@ -308,7 +299,7 @@ describe("dashboard interactions", () => {
       .mockResolvedValueOnce(response({ ...fixture, stale: true }));
     vi.stubGlobal("fetch", mock);
     renderDashboard();
-    await screen.findByText("降雪が少ない仮定です。");
+    await screen.findByText("CRC error");
     FakeEventSource.instances[0].refresh();
     expect(await screen.findByRole("alert")).toBeTruthy();
     expect(
@@ -321,7 +312,7 @@ describe("dashboard interactions", () => {
     await vi.waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
     expect(screen.getByText("更新なし・要確認")).toBeTruthy();
   });
-  test("initial failure has retry guidance; an empty candidate list is explicit", async () => {
+  test("initial failure has retry guidance and recovers even with no legacy candidates", async () => {
     vi.stubGlobal(
       "fetch",
       vi
@@ -336,7 +327,7 @@ describe("dashboard interactions", () => {
     expect(screen.queryByText("データを読み込んでいます…")).toBeNull();
     expect(container.querySelector(".feature-shelf .skeleton")).toBeNull();
     FakeEventSource.instances[0].refresh();
-    expect(await screen.findByText("候補日の情報がありません。")).toBeTruthy();
+    expect(await screen.findByText("CRC error")).toBeTruthy();
   });
 
   test("coalesces refresh notifications during an unfinished request and ignores closed streams", async () => {
@@ -353,7 +344,6 @@ describe("dashboard interactions", () => {
     const { container, unmount } = renderDashboard();
     expect(screen.getByText("データを読み込んでいます…")).toBeTruthy();
     expect(container.querySelector(".feature-shelf .skeleton")).toBeTruthy();
-    expect(container.querySelector(".candidate-list .skeleton")).toBeTruthy();
     expect(container.querySelector(".sensor-grid .skeleton")).toBeTruthy();
     const stream = FakeEventSource.instances[0];
     stream.refresh("unrecognized");
@@ -376,7 +366,7 @@ describe("dashboard interactions", () => {
     const mock = vi.fn(() => Promise.resolve(response(fixture)));
     vi.stubGlobal("fetch", mock);
     renderDashboard();
-    await screen.findByText("降雪が少ない仮定です。");
+    await screen.findByText("CRC error");
     const stream = FakeEventSource.instances[0];
     await act(async () => stream.refresh());
     expect(mock).toHaveBeenCalledTimes(2);
@@ -405,7 +395,7 @@ describe("dashboard interactions", () => {
       const mock = vi.fn(() => Promise.resolve(response(fixture)));
       vi.stubGlobal("fetch", mock);
       renderDashboard();
-      await screen.findByText("降雪が少ない仮定です。");
+      await screen.findByText("CRC error");
       await act(async () => vi.advanceTimersByTimeAsync(30_000));
       expect(mock).toHaveBeenCalledTimes(2);
     },

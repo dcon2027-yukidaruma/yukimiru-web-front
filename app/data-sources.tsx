@@ -16,10 +16,10 @@ export function DataSources() {
           <dd>エミュレーターで生成したデータや再生した計測データです。</dd>
         </div>
         <div>
-          <dt>気象情報</dt>
+          <dt>降雪・除雪の見通し</dt>
           <dd>
             <a href="https://open-meteo.com/">Open-Meteo</a>
-            の長岡市周辺の気象モデル推定値と予報を、現在・時間別・日別の表示に合わせて整形しています。気象データのライセンスは
+            の長岡市周辺の予報を、降雪量と気象条件による除雪候補に加工しています。気象データのライセンスは
             <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>
             です。
             <a href="https://open-meteo.com/en/license">
@@ -28,9 +28,12 @@ export function DataSources() {
           </dd>
         </div>
         <div>
-          <dt>除雪候補日</dt>
+          <dt>除雪候補の目安</dt>
           <dd>
-            デモでは仮定した気象シナリオを使用しています。実測では荷重が未校正のため、判定できません。
+            実測・デモとも実際の気象予報から日中の穏やかな時間帯を抽出します。荷重や現地の安全性は判定に含まれません。
+            <a href="https://www.pref.niigata.lg.jp/site/chiikiseisaku/191025zikoboushi.html">
+              新潟県の除雪作業時の注意事項
+            </a>
           </dd>
         </div>
         <div>
