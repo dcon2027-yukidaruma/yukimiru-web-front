@@ -1,6 +1,12 @@
-import { historyRevision, windowSize } from "./history-revision.js";
+import {
+  historyRevision,
+  historySyncRevision,
+  historyWindow,
+  windowSize,
+} from "./history-revision.js";
 
 const pageSize = 100;
+const pageBytes = 4 * 1024 * 1024;
 const maxTimestamp = (1n << 63n) - 1n;
 const dayMilliseconds = 86_400_000;
 
@@ -59,6 +65,52 @@ function observationKey(prefix, timestamp) {
   return reverseKey(prefix, Date.parse(timestamp), BigInt(micros));
 }
 
+function entry(prefix, { key, etag }) {
+  return [key.slice(prefix.length), etag ?? null];
+}
+
+function validateSample(sample, key, device, source, prefix) {
+  if (
+    sample?.device_id !== device ||
+    sample.source !== source ||
+    typeof sample.observed_at !== "string" ||
+    observationKey(prefix, sample.observed_at) !== key
+  )
+    throw new HistoryFailure("validate", "invalid_reading");
+}
+
+// The client supplies only key suffixes. ETags always come from R2, so
+// caller-supplied metadata cannot influence the object cache.
+async function readKeys(bucket, keys, device, source, prefix) {
+  const samples = [];
+  const entries = [];
+  let bytes = 0;
+  for (let index = 0; index < keys.length; index += 6) {
+    const group = await Promise.all(
+      keys.slice(index, index + 6).map(async (suffix) => {
+        const key = prefix + suffix;
+        const object = await readR2("get_failed", () => bucket.get(key));
+        if (!object) throw new HistoryFailure("r2", "missing_object");
+        const sample = await readSample(bucket, key, object);
+        validateSample(sample, key, device, source, prefix);
+        return {
+          sample,
+          version: entry(prefix, { key, etag: object.etag }),
+          size: object.size ?? 0,
+        };
+      }),
+    );
+    for (const { sample, version, size } of group) {
+      if (samples.length && bytes + size > pageBytes)
+        return { samples, entries };
+      samples.push(sample);
+      entries.push(version);
+      bytes += size;
+    }
+  }
+  return { samples, entries };
+}
+
 async function readSamples(bucket, objects, device, source, prefix) {
   const samples = [];
   for (let index = 0; index < objects.length; index += 6) {
@@ -77,13 +129,7 @@ async function readSamples(bucket, objects, device, source, prefix) {
               ? await cache.match(cacheKey).catch(() => undefined)
               : undefined;
           const sample = await readSample(bucket, key, cached);
-          if (
-            sample?.device_id !== device ||
-            sample.source !== source ||
-            typeof sample.observed_at !== "string" ||
-            observationKey(prefix, sample.observed_at) !== key
-          )
-            throw new HistoryFailure("validate", "invalid_reading");
+          validateSample(sample, key, device, source, prefix);
           if (!cached && cache && cacheKey) {
             await cache
               .put(
@@ -153,6 +199,22 @@ export async function serveHistory(request, url, bucket) {
   const end = url.searchParams.get("end");
   const cursor = url.searchParams.get("cursor");
   const before = url.searchParams.get("before");
+  const keys = url.searchParams.get("keys")?.split(",");
+  const sync = url.searchParams.get("sync") === "1";
+  if (
+    keys &&
+    (cursor ||
+      before ||
+      start ||
+      end ||
+      sync ||
+      url.searchParams.has("revision") ||
+      url.searchParams.has("limit") ||
+      keys.length > pageSize ||
+      new Set(keys).size !== keys.length ||
+      keys.some((key) => !/^\d{20}\.json$/.test(key)))
+  )
+    return invalid("Invalid history keys");
   const limit = Number(url.searchParams.get("limit") ?? pageSize);
   if (!Number.isInteger(limit) || limit < 1 || limit > pageSize)
     return invalid("Invalid history limit");
@@ -191,7 +253,16 @@ export async function serveHistory(request, url, bucket) {
     return invalid("Cursor outside observation period");
   const list = (options) => readR2("list_failed", () => bucket.list(options));
   try {
+    if (keys)
+      return respond(
+        await readKeys(bucket, keys, device, source, prefix),
+        200,
+        "response",
+        "ok",
+      );
     const known = !cursor ? url.searchParams.get("revision") : null;
+    if (sync && (cursor || before || known === null))
+      return invalid("Invalid history sync");
     const page = await list({
       prefix,
       limit: known !== null ? windowSize : olderBoundary ? limit + 1 : limit,
@@ -201,21 +272,39 @@ export async function serveHistory(request, url, bucket) {
       ({ key }) => !olderBoundary || key <= olderBoundary,
     );
     const truncated = page.truncated && eligible.length === page.objects.length;
-    const revision =
+    const range = { newerBoundary: boundary, olderBoundary };
+    const window =
       known === null
-        ? undefined
-        : await historyRevision(
-            list,
-            prefix,
-            { newerBoundary: boundary, olderBoundary },
-            eligible,
-            truncated,
-          );
+        ? null
+        : await historyWindow(list, prefix, range, eligible, truncated);
+    if (sync) {
+      const entries = window.objects.map((object) => entry(prefix, object));
+      const limited = Boolean(window.truncated);
+      const revision = await historySyncRevision(entries, limited);
+      const latestObject =
+        start || end
+          ? (await list({ prefix, limit: 1 })).objects[0]
+          : window.objects[0];
+      return respond(
+        {
+          sync: true,
+          ...(revision === known ? { unchanged: true } : { entries }),
+          history_limited: limited,
+          latest_entry: latestObject ? entry(prefix, latestObject) : null,
+        },
+        200,
+        "response",
+        "ok",
+      );
+    }
+    const revision = window
+      ? await historyRevision(prefix, range, window)
+      : undefined;
     const unchanged = revision === known;
     const selected = [];
     let bytes = 0;
     for (const object of eligible.slice(0, limit)) {
-      if (selected.length && bytes + object.size > 4 * 1024 * 1024) break;
+      if (selected.length && bytes + object.size > pageBytes) break;
       selected.push(object);
       bytes += object.size;
     }
@@ -225,8 +314,10 @@ export async function serveHistory(request, url, bucket) {
     const hasMore = selected.length < eligible.length || truncated;
     const next = hasMore && selected.length ? selected.at(-1).key : null;
     let latest = cursor ? null : samples[0] || null;
+    let latestObject = !cursor && selected[0];
     if (!cursor && (start || end || before)) {
       const recent = await list({ prefix, limit: 1 });
+      latestObject = recent.objects[0];
       [latest = null] = await readSamples(
         bucket,
         recent.objects,
@@ -236,7 +327,16 @@ export async function serveHistory(request, url, bucket) {
       );
     }
     return respond(
-      unchanged ? { unchanged, latest } : { samples, next, latest, revision },
+      unchanged
+        ? { unchanged, latest }
+        : {
+            samples,
+            next,
+            latest,
+            revision,
+            entries: selected.map((object) => entry(prefix, object)),
+            latest_entry: latestObject ? entry(prefix, latestObject) : null,
+          },
       200,
       "response",
       "ok",

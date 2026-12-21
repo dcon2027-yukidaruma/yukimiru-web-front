@@ -2,30 +2,45 @@
 // observation uploaded late into a page the client has already displayed.
 export const windowSize = 1000;
 
-export async function historyRevision(list, prefix, range, objects, truncated) {
-  const keys = objects.map(({ key, etag }) => [key, etag]);
+export async function historyWindow(list, prefix, range, objects, truncated) {
+  const window = [...objects];
   const { olderBoundary } = range;
   // R2 may truncate a list before its requested limit. At exactly 1,000
   // objects a date filter also needs one lookahead to detect older results.
-  while (truncated && (keys.length < windowSize || olderBoundary)) {
+  while (truncated && (window.length < windowSize || olderBoundary)) {
     const page = await list({
       prefix,
-      startAfter: keys.at(-1)[0],
-      limit: Math.max(1, windowSize - keys.length),
+      startAfter: window.at(-1).key,
+      limit: Math.max(1, windowSize - window.length),
     });
     if (page.truncated && !page.objects.length)
       throw new Error("Empty truncated history");
     const eligible = page.objects.filter(
       ({ key }) => !olderBoundary || key <= olderBoundary,
     );
-    if (keys.length === windowSize) {
+    if (window.length === windowSize) {
       truncated = eligible.length > 0;
       break;
     }
-    keys.push(...eligible.map(({ key, etag }) => [key, etag]));
+    window.push(...eligible);
     truncated = page.truncated && eligible.length === page.objects.length;
   }
-  const metadata = JSON.stringify([prefix, range, keys, truncated]);
+  return { objects: window, truncated };
+}
+
+export async function historyRevision(prefix, range, { objects, truncated }) {
+  const keys = objects.map(({ key, etag }) => [key, etag]);
+  return digestMetadata([prefix, range, keys, truncated]);
+}
+
+// Compare the actual entries downloaded by the browser, including late
+// arrivals, replacements and changes to the window boundary.
+export function historySyncRevision(entries, truncated) {
+  return digestMetadata([entries, truncated]);
+}
+
+async function digestMetadata(value) {
+  const metadata = JSON.stringify(value);
   const digest = await crypto.subtle.digest(
     "SHA-256",
     new TextEncoder().encode(metadata),
