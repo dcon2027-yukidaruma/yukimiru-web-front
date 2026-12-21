@@ -92,9 +92,7 @@ test("calculated snow and camera controls without sensor placement or inline set
   expect(screen.queryByRole("button", { name: /センサー配置/ })).toBeNull();
   expect(screen.queryByRole("group", { name: "3Dの表示内容" })).toBeNull();
   expect(screen.queryByLabelText("無積雪時の基準距離（cm）")).toBeNull();
-  expect(
-    screen.getByRole("link", { name: "積雪深の設定" }).getAttribute("href"),
-  ).toMatch(/^\/settings\/?$/);
+  expect(screen.queryByRole("link", { name: "積雪深の設定" })).toBeNull();
   await waitFor(() => expect(fake.view).toHaveBeenCalledWith(40));
   expect(container.querySelector(".roof-model-skeleton")).toBeNull();
   const next = {

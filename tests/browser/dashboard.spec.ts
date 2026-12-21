@@ -381,7 +381,9 @@ function sourceTab(source: Source) {
 
 async function openDepthSettings(page: Page, source: Source = "simulation") {
   if (!new URL(page.url()).pathname.startsWith("/settings")) {
-    const link = page.getByRole("link", { name: "積雪深の設定", exact: true });
+    const link = page
+      .getByRole("navigation", { name: "サイト内の移動" })
+      .getByRole("link", { name: "設定", exact: true });
     await expect(link).toBeVisible();
     await link.click();
     await expect(page).toHaveURL(/\/settings\//);
@@ -608,7 +610,7 @@ test("3D gracefully falls back and retries unavailable WASM", async ({
   );
   await expect(
     page.getByRole("link", { name: "積雪深の設定", exact: true }),
-  ).toBeVisible();
+  ).toHaveCount(0);
   await expect(
     (await openDepthSettings(page)).getByLabel("無積雪時の基準距離（cm）"),
   ).toBeVisible();
