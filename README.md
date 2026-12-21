@@ -113,6 +113,6 @@ npm run test:e2e
 
 ## 本番配信
 
-`main`のCIが全件成功したら、Next.jsの`out/`をCloudflare R2のプライベートバケット`yukimiru-web-front`にアップロードします。Workerが`/`、`/settings/`、`/history/`を各ディレクトリの`index.html`として配信し、`https://yukimiru.iy0306.com`を公開します。`trailingSlash: true`の静的エクスポートで生成された`index.txt`や`__next.*.txt`のReact Server Components（RSC）データも同じリリースから配信します。ページ間はNext.jsのLinkで遷移し、文書を再読み込みせずに設定や履歴を開けます。ブラウザーは`https://api.yukimiru.iy0306.com`にアクセスします。
+`main`のCIが全件成功したら、Next.jsの`out/`をWorkers Static AssetsとしてWorkerと一緒に配備します。`/`、`/settings/`、`/history/`、RSCデータと静的ファイルはCloudflareから直接配信されます。ハッシュ付き資産は以前のページとの互換性のためR2にも保管し、現在の配備に含まれない場合だけWorkerがR2から取得します。ブラウザーは`https://api.yukimiru.iy0306.com`にアクセスします。
 
 [本番配信の設定とロールバック](docs/deployment.md)を参照してください。
