@@ -275,12 +275,6 @@ h1 {
   font-weight: normal;
   color: var(--muted);
 }
-.feature-shelf dd.feature-note {
-  font-size: 12px;
-  font-weight: normal;
-  display: block;
-  color: var(--muted);
-}
 .feature-caption {
   color: var(--muted);
   font-size: 12px;
@@ -669,7 +663,6 @@ summary {
   .feature-shelf dd span {
     font-size: 11px;
   }
-  .feature-shelf dd.feature-note,
   .feature-caption {
     font-size: 10px;
   }
