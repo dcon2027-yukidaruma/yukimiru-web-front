@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   type Dashboard,
   type Source,
@@ -8,13 +8,24 @@ import {
   deviceId,
   fetchDashboard,
   fetchHistoryDashboard,
+  hasNewerReading,
   mergeLiveReading,
   parseDashboard,
+  sensors,
+  sensorState,
 } from "./dashboard";
+import { liveReadingLifetime } from "./freshness";
 import { subscribeRealtime } from "./realtime";
 import { formatHistoryDate } from "./history";
 
 const refreshMilliseconds = 30_000;
+
+function hasMeasurement(data: Dashboard) {
+  return sensors.some(({ id }) => {
+    const state = sensorState(data, id);
+    return state === "ok" || state === "uncalibrated";
+  });
+}
 
 export function useDashboard(
   source: Source,
@@ -23,19 +34,56 @@ export function useDashboard(
   const directHistory = !!period;
   const start = directHistory ? period.start : "";
   const end = directHistory ? period.end : "";
-  const [data, setData] = useState<Dashboard | null>(null);
-  const [error, setError] = useState(false);
+  const [liveSource, setLiveSource] = useState<Source>();
+  // A → B → A must start a new load even if B hasn't returned yet.
+  const selection = useMemo(
+    () => ({ source, directHistory, start, end }),
+    [source, directHistory, start, end],
+  );
+  const [snapshot, setSnapshot] = useState<{
+    selection: typeof selection;
+    data: Dashboard;
+  }>();
+  const [failed, setFailed] = useState<typeof selection>();
+  const query = useRef<{
+    load: () => void;
+    receive: (update: Dashboard) => void;
+  } | null>(null);
+  const fallback = useRef<{
+    onSuccess: () => void;
+    onError: () => void;
+  } | null>(null);
+
   useEffect(() => {
+    const { source, directHistory, start, end } = selection;
+    if (start && end && start > end) return;
     const controller = new AbortController();
     let inFlight = false;
     let queued = false;
-    let streamReady = false;
-    let realtimeReady = false;
-    let interval: number | undefined;
-    let reconcile: number | undefined;
-    let events: EventSource | undefined;
     let current: Dashboard | null = null;
+    let previous: Dashboard | undefined;
     let liveUpdates: Dashboard[] = [];
+    let liveExpiry: { deadline: number; timer: number } | undefined;
+
+    function clearLive() {
+      window.clearTimeout(liveExpiry?.timer);
+      liveExpiry = undefined;
+      setLiveSource(undefined);
+    }
+
+    function trackLive(data: Dashboard, advances: boolean) {
+      if (!advances && liveExpiry === undefined) return;
+      if (!data.latest || data.stale || !hasMeasurement(data))
+        return clearLive();
+      const lifetime = liveReadingLifetime(data.latest, data.server_time);
+      if (!lifetime) return clearLive();
+      // A retry can advance server time, but cannot extend the same reading.
+      const deadline = performance.now() + lifetime;
+      if (!advances && liveExpiry && deadline >= liveExpiry.deadline) return;
+      window.clearTimeout(liveExpiry?.timer);
+      liveExpiry = { deadline, timer: window.setTimeout(clearLive, lifetime) };
+      setLiveSource(source);
+    }
 
     function applyReading(dashboard: Dashboard | null, update: Dashboard) {
       const merged = mergeLiveReading(dashboard, update);
@@ -51,6 +99,93 @@ export function useDashboard(
       return merged;
     }
 
+    function show(result: Dashboard) {
+      if (controller.signal.aborted) return;
+      // A snapshot may still lag a reading received before this request.
+      if (
+        liveExpiry !== undefined &&
+        current &&
+        hasNewerReading(current, result)
+      ) {
+        liveUpdates.push(current);
+      } else {
+        clearLive();
+      }
+      current = liveUpdates.reduce(applyReading, result);
+      trackLive(current, false);
+      setSnapshot({ selection, data: current });
+      setFailed(undefined);
+    }
+
+    async function load() {
+      if (controller.signal.aborted) return;
+      if (inFlight) {
+        queued = true;
+        return;
+      }
+      inFlight = true;
+      liveUpdates = [];
+      try {
+        const result = directHistory
+          ? await fetchHistoryDashboard(source, controller.signal, start, end, {
+              previous,
+              onFirstPage: show,
+            })
+          : await fetchDashboard(source, controller.signal);
+        if (!controller.signal.aborted) {
+          previous = result;
+          show(result);
+          fallback.current?.onSuccess();
+        }
+      } catch {
+        if (!controller.signal.aborted) {
+          setFailed(selection);
+          fallback.current?.onError();
+        }
+      } finally {
+        liveUpdates = [];
+        inFlight = false;
+        if (queued) {
+          queued = false;
+          void load();
+        }
+      }
+    }
+    query.current = {
+      load,
+      receive(update) {
+        if (inFlight) liveUpdates.push(update);
+        if (directHistory && !current) return;
+        const advances = !directHistory && hasNewerReading(update, current);
+        current = applyReading(current, update);
+        trackLive(current, advances);
+        setSnapshot({ selection, data: current });
+      },
+    };
+    void load();
+    return () => {
+      controller.abort();
+      window.clearTimeout(liveExpiry?.timer);
+      query.current = null;
+    };
+  }, [selection]);
+
+  // The transport survives period changes and always targets the active query.
+  useEffect(() => {
+    const controller = new AbortController();
+    // The server sends a refresh every minute. Allow 30 seconds for delivery.
+    const eventSilenceTimeout = 90_000;
+    let streamReady = false;
+    let realtimeReady = false;
+    let interval: number | undefined;
+    let reconcile: number | undefined;
+    let silenceTimer: number | undefined;
+    let events: EventSource | undefined;
+
+    function load() {
+      query.current?.load();
+    }
+
     function startFallback() {
       if (interval === undefined && !controller.signal.aborted) {
         interval = window.setInterval(load, refreshMilliseconds);
@@ -64,39 +199,27 @@ export function useDashboard(
       }
     }
 
-    async function load() {
-      if (controller.signal.aborted) return;
-      if (inFlight) {
-        queued = true;
-        return;
-      }
-      inFlight = true;
-      liveUpdates = [];
-      try {
-        const result = directHistory
-          ? await fetchHistoryDashboard(source, controller.signal, start, end)
-          : await fetchDashboard(source, controller.signal);
-        if (!controller.signal.aborted) {
-          current = liveUpdates.reduce(applyReading, result);
-          setData(current);
-          setError(false);
-          if (streamReady) stopFallback();
-        }
-      } catch {
-        if (!controller.signal.aborted) {
-          setError(true);
-          startFallback();
-        }
-      } finally {
-        liveUpdates = [];
-        inFlight = false;
-        if (queued) {
-          queued = false;
-          void load();
-        }
+    function onSilence() {
+      streamReady = false;
+      // A failed HTTP request may have already restarted polling.
+      if (interval === undefined) {
+        startFallback();
+        load();
       }
     }
-    void load();
+
+    function closeEvents() {
+      window.clearTimeout(silenceTimer);
+      events?.close();
+      events = undefined;
+    }
+
+    fallback.current = {
+      onSuccess() {
+        if (streamReady) stopFallback();
+      },
+      onError: startFallback,
+    };
     startFallback();
     function startEvents() {
       if (
@@ -116,10 +239,13 @@ export function useDashboard(
           )
             return;
           streamReady = true;
-          void load();
+          window.clearTimeout(silenceTimer);
+          silenceTimer = window.setTimeout(onSilence, eventSilenceTimeout);
+          load();
         };
         stream.onerror = () => {
           if (controller.signal.aborted || events !== stream) return;
+          window.clearTimeout(silenceTimer);
           streamReady = false;
           startFallback();
         };
@@ -132,37 +258,35 @@ export function useDashboard(
       source,
       controller.signal,
       () => {
+        if (controller.signal.aborted) return;
         realtimeReady = true;
         streamReady = true;
-        events?.close();
-        events = undefined;
+        closeEvents();
         stopFallback();
         // Reconcile records missed during setup or transport interruptions,
         // and refresh age-dependent fields even when no new readings arrive.
-        void load();
+        load();
         reconcile = window.setInterval(load, 60_000);
       },
       () => {
-        if (!realtimeReady) return;
+        if (controller.signal.aborted || !realtimeReady) return;
         realtimeReady = false;
         streamReady = false;
         window.clearInterval(reconcile);
         startEvents();
         startFallback();
-        void load();
+        load();
       },
       (message) => {
         if (controller.signal.aborted) return;
         if (message === "refresh") {
-          void load();
+          load();
           return;
         }
         try {
           const update = parseDashboard(JSON.parse(message), deviceId, source);
           if (!update.latest) return;
-          if (inFlight) liveUpdates.push(update);
-          current = applyReading(current, update);
-          setData(current);
+          query.current?.receive(update);
         } catch {
           // Ignore malformed messages or other devices' public readings.
         }
@@ -170,10 +294,15 @@ export function useDashboard(
     );
     return () => {
       controller.abort();
-      events?.close();
+      fallback.current = null;
+      closeEvents();
       stopFallback();
       window.clearInterval(reconcile);
     };
-  }, [source, directHistory, start, end]);
-  return { data, error };
+  }, [source]);
+  return {
+    data: snapshot?.selection === selection ? snapshot.data : null,
+    error: failed === selection,
+    live: !directHistory && liveSource === source,
+  };
 }

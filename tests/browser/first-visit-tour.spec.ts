@@ -33,6 +33,7 @@ test("explains the three navigation links and remembers completion", async ({
   await expect(tour.getByText("3 / 3")).toBeVisible();
   await tour.getByRole("button", { name: "はじめる" }).click();
   await expect(tour).toBeHidden();
+  await expect(page.getByRole("button", { name: "使い方" })).toBeVisible();
   await expect(page.getByRole("main")).toBeFocused();
   await expect(settings).not.toHaveAttribute("aria-describedby");
   await expect(page).toHaveURL("/settings/");
@@ -54,6 +55,8 @@ test("positions the tour above mobile navigation, supports navigation and replay
   const next = tour.getByRole("button", { name: "次へ" });
   await expect(overview).toBeFocused();
   await expect(next).toBeInViewport();
+  await expect(page.getByRole("button", { name: "使い方" })).toBeInViewport();
+  await expect(page.locator(".site-device")).toBeInViewport();
   expect(await tour.evaluate((panel) => panel.scrollWidth)).toBe(
     await tour.evaluate((panel) => panel.clientWidth),
   );

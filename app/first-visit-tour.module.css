@@ -10,7 +10,7 @@
   white-space: nowrap;
 }
 .trigger {
-  margin-left: auto;
+  flex-shrink: 0;
 }
 .trigger:hover,
 .skip:hover {

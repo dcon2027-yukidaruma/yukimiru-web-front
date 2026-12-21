@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { deviceId } from "../lib/dashboard";
 import { TutorialTrigger } from "./first-visit-tour";
 
 type Page = "dashboard" | "history" | "settings";
@@ -82,6 +83,7 @@ export function SiteHeader({ page }: { page: Page }) {
             </Link>
           ))}
         </nav>
+        <span className="site-device">機器ID {deviceId}</span>
         <TutorialTrigger />
       </div>
     </header>
