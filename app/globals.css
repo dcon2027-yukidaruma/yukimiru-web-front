@@ -221,6 +221,39 @@ p {
 .source-tabs .spui-UnderlineTab-button[aria-selected="true"] {
   font-weight: bold;
 }
+.source-tabs .spui-UnderlineTab-labelWrapper::after {
+  content: none;
+}
+.source-tabs .spui-UnderlineTab-container {
+  position: relative;
+}
+.source-tabs .spui-UnderlineTab-container::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 25%;
+  width: 4.375rem;
+  min-width: 40px;
+  max-width: calc(50% - 8px);
+  height: 3px;
+  border-radius: 3px;
+  background-color: var(--accent);
+  transform: translateX(-50%);
+  pointer-events: none;
+  transition:
+    left 220ms ease-in-out,
+    width 220ms ease-in-out;
+}
+.source-tabs
+  .spui-UnderlineTab-container:has(#measured[aria-selected="true"])::after {
+  left: 75%;
+  width: 1.75rem;
+}
+@media (prefers-reduced-motion: reduce) {
+  .source-tabs .spui-UnderlineTab-container::after {
+    transition: none;
+  }
+}
 .content {
   padding-block: 22px 56px;
 }
