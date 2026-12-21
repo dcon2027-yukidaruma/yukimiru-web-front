@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { emptyDashboard } from "../fixtures";
 import { seedReadings, worker } from "./worker";
+import { historySyncRevision } from "../../worker/history-revision.js";
 
 const history = "**/api/v1/history?*";
 let origin: URL;
@@ -17,6 +18,40 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript(() =>
     localStorage.setItem("yukimiru-first-visit-tour-v1", "1"),
   );
+});
+
+test("history sync and exact readings use the same R2 object versions", async ({
+  request,
+}) => {
+  const url = new URL("/api/v1/history?source=measured", origin);
+  const first = await request.get(url.href);
+  expect(first.ok()).toBe(true);
+  const snapshot = await first.json();
+  expect(snapshot.entries).toHaveLength(2);
+  expect(snapshot.entries[0][1]).toBeTruthy();
+
+  const sync = new URL(url);
+  sync.searchParams.set("sync", "1");
+  sync.searchParams.set(
+    "revision",
+    await historySyncRevision(snapshot.entries, false),
+  );
+  expect(await (await request.get(sync.href)).json()).toMatchObject({
+    sync: true,
+    unchanged: true,
+  });
+  sync.searchParams.set("revision", "");
+  expect(await (await request.get(sync.href)).json()).toMatchObject({
+    sync: true,
+    entries: snapshot.entries,
+  });
+
+  const exact = new URL(url);
+  exact.searchParams.set("keys", snapshot.entries[0][0]);
+  expect(await (await request.get(exact.href)).json()).toEqual({
+    entries: [snapshot.entries[0]],
+    samples: [snapshot.samples[0]],
+  });
 });
 
 test("production history reads Go's R2 objects through the Worker across JST midnight", async ({

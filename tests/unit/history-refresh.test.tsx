@@ -41,17 +41,28 @@ const sample = (offset: number): Sample => ({
 
 function historyStore(count: number, listLimit = 1000) {
   const values = new Map<string, Sample>();
-  function put(row: Sample) {
+  const versions = new Map<string, string>();
+  let sequence = 0;
+  function keyFor(row: Sample) {
     const reversed =
       (1n << 63n) - 1n - BigInt(Date.parse(row.observed_at)) * 1000n;
-    values.set(
-      `readings/v1/simulation/cm9vZi0wMQ/${String(reversed).padStart(20, "0")}.json`,
-      row,
-    );
+    return `readings/v1/simulation/cm9vZi0wMQ/${String(reversed).padStart(20, "0")}.json`;
+  }
+  function put(row: Sample) {
+    const key = keyFor(row);
+    values.set(key, row);
+    versions.set(key, String(++sequence));
+  }
+  function remove(row: Sample) {
+    const key = keyFor(row);
+    values.delete(key);
+    versions.delete(key);
   }
   for (let i = 0; i < count; i++) put(sample(i * 1000));
   const get = vi.fn(async (key: string) => ({
     json: async () => values.get(key),
+    etag: versions.get(key),
+    size: 500,
   }));
   const list = vi.fn(
     async ({
@@ -64,7 +75,7 @@ function historyStore(count: number, listLimit = 1000) {
       const keys = [...values.keys()].sort().filter((key) => key > startAfter);
       const objects = keys
         .slice(0, Math.min(listLimit, limit))
-        .map((key) => ({ key, size: 500 }));
+        .map((key) => ({ key, size: 500, etag: versions.get(key) }));
       return { objects, truncated: keys.length > objects.length };
     },
   );
@@ -80,7 +91,7 @@ function historyStore(count: number, listLimit = 1000) {
   vi.stubGlobal("fetch", fetch);
   vi.stubGlobal("RTCPeerConnection", undefined);
   vi.stubGlobal("EventSource", Events);
-  return { fetch, get, put, probeBytes };
+  return { fetch, get, list, put, remove, probeBytes };
 }
 
 test("initial and periodic SSE refreshes validate 1,000 readings without downloading them again; reconnect detects a late arrival", async () => {
@@ -101,7 +112,7 @@ test("initial and periodic SSE refreshes validate 1,000 readings without downloa
   act(() => Events.current.refresh());
   await waitFor(() => expect(store.probeBytes).toHaveLength(2));
   expect(store.fetch).toHaveBeenCalledTimes(12);
-  expect(Math.max(...store.probeBytes)).toBeLessThan(100);
+  expect(Math.max(...store.probeBytes)).toBeLessThan(200);
   expect(store.get).toHaveBeenCalledTimes(1000);
   expect(result.current.data?.history).toBe(previous);
   act(() => Events.current.onerror?.());
@@ -112,6 +123,46 @@ test("initial and periodic SSE refreshes validate 1,000 readings without downloa
   expect(result.current.data?.history).toHaveLength(1000);
   expect(result.current.data?.history[123]).toEqual(late);
   expect(result.current.data?.latest).toEqual(previous.at(-1));
+  expect(store.get).toHaveBeenCalledTimes(1001);
+  expect(store.fetch).toHaveBeenCalledTimes(14);
+});
+
+test("appends, backfills, replacements and removals synchronize only missing object versions", async () => {
+  const store = historyStore(1000);
+  const signal = new AbortController().signal;
+  const load = (previous?: Awaited<ReturnType<typeof fetchHistoryDashboard>>) =>
+    fetchHistoryDashboard("simulation", signal, "", "", { previous });
+  const first = await load();
+  expect(store.get).toHaveBeenCalledTimes(1000);
+  store.get.mockClear();
+  store.list.mockClear();
+  store.fetch.mockClear();
+
+  const newest = sample(1_000_000);
+  const late = sample(123_500);
+  const replaced = { ...sample(400_000), readings: {} };
+  store.put(newest);
+  store.put(late);
+  store.put(replaced);
+  store.remove(sample(500_000));
+  const updated = await load(first);
+  expect(updated.history).toHaveLength(1000);
+  expect(updated.history[0]).toEqual(sample(1000));
+  expect(updated.history).toContainEqual(late);
+  expect(updated.history).toContainEqual(replaced);
+  expect(updated.history).not.toContainEqual(sample(500_000));
+  expect(updated.latest).toEqual(newest);
+  expect(updated.history_limited).toBe(true);
+  expect(store.get).toHaveBeenCalledTimes(3);
+  expect(store.list).toHaveBeenCalledTimes(1);
+  expect(store.fetch).toHaveBeenCalledTimes(2);
+
+  store.get.mockClear();
+  store.list.mockClear();
+  const unchanged = await load(updated);
+  expect(unchanged.history).toBe(updated.history);
+  expect(store.get).not.toHaveBeenCalled();
+  expect(store.list).toHaveBeenCalledTimes(1);
 });
 
 test("the first page remains readable after a later failure, and the retry does not reuse a partial snapshot", async () => {
@@ -153,12 +204,14 @@ test("a changed period starts a new snapshot; an unchanged historical range stil
   );
   await waitFor(() => expect(result.current.data?.history).toHaveLength(130));
   const history = result.current.data!.history;
+  const reads = store.get.mock.calls.length;
   const recent = sample(86_400_000);
   store.put(recent);
   act(() => Events.current.refresh());
   await waitFor(() => expect(result.current.data?.latest).toEqual(recent));
   expect(result.current.data?.history).toBe(history);
-  expect(store.fetch).toHaveBeenCalledTimes(4);
+  expect(store.fetch).toHaveBeenCalledTimes(5);
+  expect(store.get).toHaveBeenCalledTimes(reads + 1);
   rerender("2026-12-22");
   await waitFor(() => expect(result.current.data?.history).toEqual([recent]));
   const late = sample(500);

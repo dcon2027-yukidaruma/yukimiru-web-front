@@ -94,6 +94,29 @@ describe("R2 history API", () => {
     expect(list).not.toHaveBeenCalled();
   });
 
+  test.each([
+    "other/path.json",
+    "09221574225474775807.json,09221574225474775807.json",
+    Array.from(
+      { length: 101 },
+      (_, index) => `${String(index).padStart(20, "0")}.json`,
+    ).join(","),
+  ])(
+    "rejects invalid exact reading keys without accessing R2",
+    async (keys) => {
+      const url = new URL("https://api.yukimiru.iy0306.com/api/v1/history");
+      url.searchParams.set("keys", keys);
+      const get = vi.fn();
+      const list = vi.fn();
+      const response = await worker.fetch(new Request(url), {
+        READINGS: { get, list },
+      });
+      expect(response.status).toBe(400);
+      expect(get).not.toHaveBeenCalled();
+      expect(list).not.toHaveBeenCalled();
+    },
+  );
+
   test("loads cursor pages and preserves the global latest observation for an historical period", async () => {
     const first = sample("2026-12-21T10:00:00Z");
     const second = sample("2026-12-21T09:00:00Z");

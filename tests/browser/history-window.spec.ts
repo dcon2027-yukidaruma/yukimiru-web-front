@@ -2,6 +2,63 @@ import worker from "../../worker/index.js";
 import { atMinute, historyBucket } from "../history-window-fixture";
 import { expect, test } from "./test";
 
+test("history refresh downloads only a newly arrived reading", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "EventSource", { value: undefined });
+    Object.defineProperty(window, "RTCPeerConnection", { value: undefined });
+  });
+  await page.clock.install({ time: new Date(atMinute(10)) });
+  let bucket = historyBucket([atMinute(1), atMinute(3)]);
+  const reads: string[] = [];
+  const requests: URL[] = [];
+  await page.route("**/api/v1/history?*", async (route) => {
+    const url = new URL(route.request().url());
+    requests.push(url);
+    const response = await worker.fetch(new Request(url), {
+      READINGS: {
+        list: bucket.list,
+        get(key: string) {
+          reads.push(key);
+          return bucket.get(key);
+        },
+      },
+    });
+    await route.fulfill({
+      status: response.status,
+      headers: {
+        "Access-Control-Allow-Origin": "*",
+        "Content-Type": "application/json",
+      },
+      body: await response.text(),
+    });
+  });
+  await page.goto("/history/");
+  const rows = page.getByRole("table").getByRole("row");
+  await expect(rows).toHaveCount(5);
+  expect(reads).toHaveLength(4);
+
+  const unchanged = page.waitForResponse(
+    (response) => new URL(response.url()).searchParams.get("sync") === "1",
+  );
+  await page.clock.fastForward(30_000);
+  expect(await (await unchanged).json()).toMatchObject({
+    sync: true,
+    unchanged: true,
+  });
+  expect(reads).toHaveLength(4);
+
+  bucket = historyBucket([atMinute(1), atMinute(2), atMinute(3)]);
+  await page.clock.fastForward(30_000);
+  await expect(rows).toHaveCount(6);
+  await expect(rows.nth(3)).toContainText("00:02:00");
+  expect(reads).toHaveLength(5);
+  expect(
+    requests.filter((request) => request.searchParams.has("keys")),
+  ).toHaveLength(1);
+});
+
 test("a day with 1,440 readings is navigable to midnight on mobile", async ({
   page,
 }) => {
