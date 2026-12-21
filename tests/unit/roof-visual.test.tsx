@@ -104,9 +104,9 @@ test("calculated snow and camera controls without sensor placement or inline set
   rerender(<RoofVisual source="simulation" data={next} disconnected={false} />);
   expect(screen.getAllByText("30 cm")).toHaveLength(2);
   expect(fake.view).toHaveBeenLastCalledWith(30);
+  expect(screen.queryByRole("button", { name: "左へ回転" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "右へ回転" })).toBeNull();
   for (const [title, action] of [
-    ["左へ回転", "left"],
-    ["右へ回転", "right"],
     ["拡大", "closer"],
     ["縮小", "farther"],
     ["視点を戻す", "reset"],
@@ -115,18 +115,20 @@ test("calculated snow and camera controls without sensor placement or inline set
     expect(fake.camera).toHaveBeenLastCalledWith(action);
   }
   const viewport = screen.getByRole("group", { name: /家の3Dモデル/ });
-  for (const key of [
-    "ArrowLeft",
-    "ArrowRight",
-    "ArrowUp",
-    "ArrowDown",
-    "+",
-    "=",
-    "-",
-    "Home",
-    "Escape",
-  ])
+  for (const [key, action] of [
+    ["ArrowLeft", "left"],
+    ["ArrowRight", "right"],
+    ["ArrowUp", "up"],
+    ["ArrowDown", "down"],
+    ["+", "closer"],
+    ["=", "closer"],
+    ["-", "farther"],
+    ["Home", "reset"],
+  ]) {
     fireEvent.keyDown(viewport, { key });
+    expect(fake.camera).toHaveBeenLastCalledWith(action);
+  }
+  fireEvent.keyDown(viewport, { key: "Escape" });
   fireEvent.keyDown(viewport.querySelector(".roof-canvas")!, {
     key: "ArrowUp",
   });

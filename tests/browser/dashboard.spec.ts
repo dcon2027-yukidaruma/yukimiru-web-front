@@ -446,21 +446,29 @@ test("3D roof snow uses actual distance, WASM, and camera controls", async ({
   await expectSnowDepth(page, "90");
   expect((await wasmResponse).ok()).toBeTruthy();
   await expect(page.getByText("判定不可", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "左へ回転" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "右へ回転" })).toHaveCount(0);
   const firstView = await canvas.screenshot();
-  await page.getByRole("button", { name: "右へ回転" }).click();
+  const bounds = (await canvas.boundingBox())!;
+  await page.mouse.move(
+    bounds.x + bounds.width * 0.4,
+    bounds.y + bounds.height * 0.5,
+  );
+  await page.mouse.down();
+  await page.mouse.move(
+    bounds.x + bounds.width * 0.6,
+    bounds.y + bounds.height * 0.5,
+    { steps: 10 },
+  );
+  await page.mouse.up();
   expect(Buffer.compare(firstView, await canvas.screenshot())).not.toBe(0);
-  for (const name of ["左へ回転", "拡大", "縮小", "視点を戻す"])
+  for (const name of ["拡大", "縮小", "視点を戻す"])
     await page.getByRole("button", { name }).click();
   await viewport.focus();
-  for (const key of [
-    "ArrowRight",
-    "ArrowLeft",
-    "ArrowUp",
-    "ArrowDown",
-    "+",
-    "-",
-    "Home",
-  ])
+  const beforeKey = await canvas.screenshot();
+  await page.keyboard.press("ArrowRight");
+  expect(Buffer.compare(beforeKey, await canvas.screenshot())).not.toBe(0);
+  for (const key of ["ArrowLeft", "ArrowUp", "ArrowDown", "+", "-", "Home"])
     await page.keyboard.press(key);
 
   await publish(depthDashboard("simulation", 120));
