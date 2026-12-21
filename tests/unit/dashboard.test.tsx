@@ -228,6 +228,7 @@ describe("dashboard interactions", () => {
     expect(screen.getByText("仮定の予報シナリオ（デモ）")).toBeTruthy();
     expect(screen.getByText("CRC error")).toBeTruthy();
     expect(screen.getByText("-8,388,608")).toBeTruthy();
+    expect(screen.queryByText("積雪深の算出は未校正")).toBeNull();
     expect(screen.getByRole("img")).toBeTruthy();
     fireEvent.click(screen.getByText("記録の一覧を見る（4件）"));
     expect(within(screen.getByRole("table")).getByText("-40")).toBeTruthy();

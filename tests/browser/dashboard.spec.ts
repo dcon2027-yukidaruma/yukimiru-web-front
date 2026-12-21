@@ -1,7 +1,12 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./test";
 import { emptyDashboard, fixture } from "../fixtures";
-import type { Dashboard } from "../../lib/dashboard";
+import type {
+  Dashboard,
+  Reading,
+  SensorState,
+  Source,
+} from "../../lib/dashboard";
 
 const dashboardRoute = "**/api/v1/dashboard?*";
 const api = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8080";
@@ -241,23 +246,137 @@ test("rejects malformed data and recovers with source-specific data", async ({
   }
 });
 
-test("3D roof snow uses WASM, supports camera rotation and schematic sensors", async ({
+function depthDashboard(
+  source: Source,
+  distance: unknown,
+  options: {
+    status?: SensorState;
+    observedAt?: string;
+    stale?: boolean;
+    missing?: boolean;
+  } = {},
+): Dashboard {
+  const readings: Record<string, Reading> = { ...fixture.latest!.readings };
+  if (options.missing) delete readings.hc_sr04;
+  else
+    readings.hc_sr04 = {
+      status: options.status ?? "ok",
+      values: { distance_cm: distance },
+    };
+  const latest = {
+    ...fixture.latest!,
+    source,
+    observed_at: options.observedAt ?? new Date().toISOString(),
+    readings,
+  };
+  return {
+    ...fixture,
+    source,
+    latest,
+    history: [latest],
+    stale: options.stale ?? false,
+    sensor_states: {
+      ...fixture.sensor_states,
+      hc_sr04: options.missing ? "missing" : (options.status ?? "uncalibrated"),
+    },
+  };
+}
+
+async function mockDepthData(page: Page) {
+  if (test.info().project.name === "e2e") await mockEventStream(page);
+  const beforeCalibration = new Date(Date.now() - 1_000).toISOString();
+  const data = {
+    simulation: depthDashboard("simulation", 25, {
+      observedAt: beforeCalibration,
+    }),
+    measured: depthDashboard("measured", 40, { observedAt: beforeCalibration }),
+  };
+  await page.route(dashboardRoute, (route) => {
+    const source = new URL(route.request().url()).searchParams.get("source");
+    return route.fulfill({
+      json: source === "measured" ? data.measured : data.simulation,
+    });
+  });
+  return async (next: Dashboard) => {
+    data[next.source] = next;
+    await notifyRefresh(page);
+  };
+}
+
+async function openDepthSettings(page: Page) {
+  const settings = page.locator(".roof-depth-settings");
+  await expect(settings).toBeVisible();
+  if ((await settings.getAttribute("open")) === null)
+    await settings.locator("summary").click();
+  return settings;
+}
+
+async function saveDepthCalibration(page: Page, referenceDistance: number) {
+  const settings = await openDepthSettings(page);
+  await settings
+    .getByLabel("無積雪時の基準距離（cm）")
+    .fill(String(referenceDistance));
+  await settings.getByRole("checkbox").check();
+  await settings.getByRole("button", { name: "保存する" }).click();
+  await expect(settings.getByRole("status")).toContainText(
+    "設定を保存しました",
+  );
+  await expect(page.locator(".roof-model-label strong")).toHaveText("計測待ち");
+}
+
+async function expectSnowDepth(page: Page, depth: string) {
+  await expect(page.locator(".roof-model-label strong")).toHaveText(
+    `${depth} cm`,
+  );
+  await expect(page.locator(".roof-canvas")).toHaveAttribute(
+    "data-snow-depth",
+    depth,
+  );
+}
+
+async function expectUnavailableDepth(page: Page, label: string) {
+  await expect(page.locator(".roof-model-label strong")).toHaveText(label);
+  await expect(page.locator(".roof-canvas")).toHaveAttribute(
+    "data-snow-depth",
+    "unavailable",
+  );
+}
+
+test("3D roof snow uses actual distance, WASM, camera controls and schematic sensors", async ({
   page,
 }) => {
-  const wasmResponse = page.waitForResponse((response) =>
-    response.url().endsWith("/wasm/roof_snow.wasm"),
-  );
+  const publish = await mockDepthData(page);
   await page.goto("/");
   await waitForDashboard(page);
-  expect((await wasmResponse).ok()).toBeTruthy();
   const viewport = page.getByRole("group", { name: /家の3Dモデル/ });
   const canvas = viewport.locator("canvas");
   await expect(viewport).toHaveAttribute("data-render-state", "ready");
   await expect(canvas).toBeVisible();
-  await expect(page.locator(".roof-canvas")).toHaveAttribute(
-    "data-snow-depth",
-    "40",
+  await expectUnavailableDepth(page, "未校正");
+  await expect(page.getByText("仮想積雪（デモ）")).toHaveCount(0);
+  await expect(page.getByLabel("仮の積雪深")).toHaveCount(0);
+
+  const settings = await openDepthSettings(page);
+  const baseline = settings.getByLabel("無積雪時の基準距離（cm）");
+  await baseline.fill("401");
+  await settings.getByRole("checkbox").check();
+  await settings.getByRole("button", { name: "保存する" }).click();
+  expect(
+    await baseline.evaluate(
+      (element: HTMLInputElement) => element.validity.valid,
+    ),
+  ).toBe(false);
+  await expectUnavailableDepth(page, "未校正");
+  await saveDepthCalibration(page, 120);
+  await expectUnavailableDepth(page, "計測待ち");
+
+  const wasmResponse = page.waitForResponse((response) =>
+    response.url().endsWith("/wasm/roof_snow.wasm"),
   );
+  await publish(depthDashboard("simulation", 30));
+  await expectSnowDepth(page, "90");
+  expect((await wasmResponse).ok()).toBeTruthy();
+  await expect(page.getByText("判定不可", { exact: true })).toBeVisible();
   const firstView = await canvas.screenshot();
   await page.getByRole("button", { name: "右へ回転" }).click();
   expect(Buffer.compare(firstView, await canvas.screenshot())).not.toBe(0);
@@ -274,19 +393,24 @@ test("3D roof snow uses WASM, supports camera rotation and schematic sensors", a
     "Home",
   ])
     await page.keyboard.press(key);
-  const depth = page.getByLabel("仮の積雪深");
-  await depth.fill("90");
-  await expect(page.locator(".roof-canvas")).toHaveAttribute(
-    "data-snow-depth",
-    "90",
-  );
-  await expect(page.getByText("仮想基準以上・要検討")).toBeVisible();
-  await depth.fill("0");
-  await expect(page.locator(".roof-canvas")).toHaveAttribute(
-    "data-snow-depth",
-    "0",
-  );
-  await expect(page.getByText("仮想基準未満")).toBeVisible();
+
+  await publish(depthDashboard("simulation", 120));
+  await expectSnowDepth(page, "0");
+  await publish(depthDashboard("simulation", 121));
+  await expectUnavailableDepth(page, "要確認");
+  await publish(depthDashboard("simulation", 2));
+  await expectSnowDepth(page, "118");
+  await publish(depthDashboard("simulation", 1));
+  await expectUnavailableDepth(page, "未取得");
+  await publish(depthDashboard("simulation", 30, { missing: true }));
+  await expectUnavailableDepth(page, "未取得");
+  await publish(depthDashboard("simulation", 30, { status: "read_error" }));
+  await expectUnavailableDepth(page, "未取得");
+  await publish(depthDashboard("simulation", 30, { stale: true }));
+  await expectUnavailableDepth(page, "更新なし");
+  await publish(depthDashboard("simulation", 30));
+  await expectSnowDepth(page, "90");
+
   await page.getByRole("button", { name: "センサー配置" }).click();
   await expect(
     page.getByRole("heading", { name: "センサーと計測装置" }),
@@ -299,44 +423,75 @@ test("3D roof snow uses WASM, supports camera rotation and schematic sensors", a
   );
   await page.locator("[data-roof-marker='pi']").click();
   await expect(page.getByLabel("装置を選ぶ")).toHaveValue("pi");
-  await page.getByRole("button", { name: "仮想積雪" }).click();
-  await depth.fill("40");
-  await expect(page.locator(".roof-canvas")).toHaveAttribute(
-    "data-snow-depth",
-    "40",
-  );
+  await page.getByRole("button", { name: "積雪深", exact: true }).click();
+  await expectSnowDepth(page, "90");
+});
+
+test("roof calibration persists across reloads, stays source-specific and can be removed", async ({
+  page,
+}) => {
+  const publish = await mockDepthData(page);
+  await page.goto("/");
+  await waitForDashboard(page);
+  await saveDepthCalibration(page, 100);
+  await publish(depthDashboard("simulation", 40));
+  await expectSnowDepth(page, "60");
+  await page.reload();
+  await waitForDashboard(page);
+  await expectSnowDepth(page, "60");
+  await expect(
+    (await openDepthSettings(page)).getByLabel("無積雪時の基準距離（cm）"),
+  ).toHaveValue("100");
   await page.getByRole("tab", { name: "実測" }).click();
   await waitForDashboard(page);
-  await expect(page.getByText("判定不可", { exact: true })).toBeVisible();
+  await expectUnavailableDepth(page, "未校正");
   await expect(
-    page.getByRole("heading", { name: "仮想積雪（デモ）" }),
-  ).toBeVisible();
+    (await openDepthSettings(page)).getByLabel("無積雪時の基準距離（cm）"),
+  ).toHaveValue("");
+  await saveDepthCalibration(page, 80);
+  await publish(depthDashboard("measured", 30));
+  await expectSnowDepth(page, "50");
+  await page.getByRole("tab", { name: "デモ・再生" }).click();
+  await expectSnowDepth(page, "60");
+  await (
+    await openDepthSettings(page)
+  )
+    .getByRole("button", { name: "設定を削除" })
+    .click();
+  await expectUnavailableDepth(page, "未校正");
+  await page.reload();
+  await waitForDashboard(page);
+  await expectUnavailableDepth(page, "未校正");
+  await page.getByRole("tab", { name: "実測" }).click();
+  await expectSnowDepth(page, "50");
 });
 
 test("3D gracefully falls back and retries unavailable WASM", async ({
   page,
 }) => {
+  const publish = await mockDepthData(page);
   await page.route("**/wasm/roof_snow.wasm", (route) => route.abort());
   await page.goto("/");
+  await waitForDashboard(page);
+  await saveDepthCalibration(page, 100);
+  await publish(depthDashboard("simulation", 30));
   await expect(page.getByText(/積雪の描画を読み込めません/)).toBeVisible();
   await page.unroute("**/wasm/roof_snow.wasm");
-  await page.getByLabel("仮の積雪深").fill("75");
-  await expect(page.locator(".roof-canvas")).toHaveAttribute(
-    "data-snow-depth",
-    "75",
-  );
+  await publish(depthDashboard("simulation", 25));
+  await expectSnowDepth(page, "75");
   await page.addInitScript(() =>
     Object.defineProperty(window, "WebGL2RenderingContext", {
       value: undefined,
     }),
   );
   await page.reload();
+  await waitForDashboard(page);
   await expect(
     page.getByText(/この環境では3D表示を利用できません/),
   ).toBeVisible();
-  await expect(page.getByLabel("仮の積雪深")).toBeVisible();
+  await expect(page.locator(".roof-model-label strong")).toHaveText("75 cm");
   await expect(
-    page.getByRole("heading", { name: "現在の計測値" }),
+    (await openDepthSettings(page)).getByLabel("無積雪時の基準距離（cm）"),
   ).toBeVisible();
 });
 
@@ -355,6 +510,9 @@ test("automatically refreshes the displayed data after an ingestion notification
   const temperature = page.locator(".feature-shelf dd").first();
   const initialTemperature = await temperature.innerText();
   const nextTemperature = initialTemperature.includes("33.3") ? 34.4 : 33.3;
+  // Integration uses a fixed historical fixture, so a fresh initial reading is
+  // supplied below when waiting for the calibrated data.
+  if (actualStream) await saveDepthCalibration(page, 100);
 
   if (streamResponse) {
     const stream = await streamResponse;
@@ -372,6 +530,7 @@ test("automatically refreshes the displayed data after an ingestion notification
         observed_at: new Date().toISOString(),
         readings: {
           ...data.latest?.readings,
+          hc_sr04: { status: "ok", values: { distance_cm: 35.5 } },
           am2302: {
             status: "ok",
             values: { temperature_c: nextTemperature, humidity_percent: 80 },
@@ -406,4 +565,5 @@ test("automatically refreshes the displayed data after an ingestion notification
   await expect(temperature).toContainText(String(nextTemperature), {
     timeout: 10_000,
   });
+  if (actualStream) await expectSnowDepth(page, "64.5");
 });

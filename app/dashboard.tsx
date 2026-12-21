@@ -359,9 +359,6 @@ function SnapshotFeature({
                 )}
                 <span>{metric.unit}</span>
               </dd>
-              {metric.sensor === "hc_sr04" && (
-                <dd className="feature-note">積雪深の算出は未校正</dd>
-              )}
             </div>
           );
         })}

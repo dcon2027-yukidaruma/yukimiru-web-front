@@ -2,13 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
-import type { Dashboard, Source } from "../lib/dashboard";
+import { formatValue, type Dashboard, type Source } from "../lib/dashboard";
+import { useRoofCalibration } from "../lib/roof-calibration";
+import { calculateSnowDepth } from "../lib/snow-depth";
+import { RoofDepthSettings } from "./roof-depth-settings";
 import {
-  actualDepthStatus,
   markerStatus,
+  roofDepth,
   roofMarkers,
-  scenarioDepth,
-  scenarioStatus,
   type RoofMode,
 } from "../lib/roof-scenario";
 import type { CameraAction, RoofScene } from "./roof-scene";
@@ -44,7 +45,10 @@ export function RoofVisual({
   source: Source;
   disconnected: boolean;
 }) {
-  const [depth, setDepth] = useState<number>(scenarioDepth.initial);
+  const calibration = useRoofCalibration(source);
+  const depth = calculateSnowDepth(data, calibration, disconnected);
+  const { depthCm } = depth;
+  const { label: depthLabel, message: depthMessage } = roofDepth(depth);
   const [mode, setMode] = useState<RoofMode>("snow");
   const [selectedId, setSelectedId] = useState(roofMarkers[0].id);
   const [status, setStatus] = useState<"loading" | "ready" | "unavailable">(
@@ -84,8 +88,8 @@ export function RoofVisual({
   }, []);
 
   useEffect(() => {
-    if (status === "ready") scene.current?.view(mode, depth, selectedId);
-  }, [status, depth, mode, selectedId]);
+    if (status === "ready") scene.current?.view(mode, depthCm, selectedId);
+  }, [status, depthCm, mode, selectedId, data]);
 
   function handleKeys(event: KeyboardEvent<HTMLDivElement>) {
     if (event.target !== event.currentTarget) return;
@@ -96,10 +100,10 @@ export function RoofVisual({
     }
   }
 
-  const scenario = scenarioStatus(depth);
   const marker = roofMarkers.find((item) => item.id === selectedId)!;
   const selectedMarkerStatus = markerStatus(marker, data, disconnected);
-  const depthState = actualDepthStatus(data, disconnected);
+  const measuredDistance = depth.distanceCm;
+  const referenceDistance = calibration?.referenceDistanceCm ?? null;
 
   return (
     <section className="roof-visual" aria-label="屋根雪の3Dモデル">
@@ -116,7 +120,7 @@ export function RoofVisual({
                 aria-pressed={mode === "snow"}
                 onClick={() => setMode("snow")}
               >
-                仮想積雪
+                積雪深
               </button>
               <button
                 type="button"
@@ -127,8 +131,9 @@ export function RoofVisual({
               </button>
             </div>
             {mode === "snow" && (
-              <div className="roof-model-label">
-                仮想積雪（デモ）<strong>{depth} cm</strong>
+              <div className="roof-model-label" aria-live="polite">
+                {source === "measured" ? "推定積雪深" : "再生積雪深（推定）"}
+                <strong>{depthLabel}</strong>
               </div>
             )}
             <div
@@ -163,7 +168,7 @@ export function RoofVisual({
                 <p className="roof-render-placeholder" role="status">
                   {status === "loading"
                     ? "3Dモデルを読み込んでいます…"
-                    : "この環境では3D表示を利用できません。計測値と仮想積雪の条件は右側または下で確認できます。"}
+                    : "この環境では3D表示を利用できません。積雪深の状態と計測値は右側または下で確認できます。"}
                 </p>
               )}
               {status === "ready" && mode === "snow" && snowError && (
@@ -171,7 +176,7 @@ export function RoofVisual({
                   className="roof-render-placeholder roof-render-error"
                   role="status"
                 >
-                  積雪の描画を読み込めませんでした。積雪量を変更すると再試行できます。
+                  積雪の描画を読み込めませんでした。次回のデータ更新時に再試行します。
                 </p>
               )}
             </div>
@@ -207,9 +212,9 @@ export function RoofVisual({
             </h3>
             <dl>
               <div>
-                <dt>積雪深</dt>
+                <dt>積雪深（推定）</dt>
                 <dd>
-                  <strong>{depthState}</strong>
+                  <strong>{depthLabel}</strong>
                 </dd>
               </div>
               <div>
@@ -219,46 +224,30 @@ export function RoofVisual({
                 </dd>
               </div>
             </dl>
-            <p>
-              超音波は距離、ロードセルは生データです。実際の積雪深・積雪荷重を算出するには校正が必要です。
-            </p>
+            <p>{depthMessage}</p>
+            <p>荷重センサーが未校正のため、除雪の必要性は判定できません。</p>
           </div>
           {mode === "snow" ? (
-            <div className="roof-scenario-panel">
-              <h3>仮想積雪（デモ）</h3>
-              <div className="roof-depth-line">
-                <label htmlFor="roof-depth">仮の積雪深</label>
-                <output htmlFor="roof-depth">
-                  <strong>{depth}</strong> cm
-                </output>
-              </div>
-              <input
-                id="roof-depth"
-                type="range"
-                min={scenarioDepth.min}
-                max={scenarioDepth.max}
-                step={scenarioDepth.step}
-                value={depth}
-                aria-valuetext={`${depth}センチメートル（仮想）`}
-                onChange={(event) => setDepth(Number(event.target.value))}
-              />
-              <div className="roof-scale" aria-hidden="true">
-                <span>0 cm</span>
-                <span>60 cm</span>
-                <span>120 cm</span>
-              </div>
-              <div className="roof-scenario-result" aria-live="polite">
-                <span>仮定の判定例</span>
-                <span
-                  className={`badge ${scenario.caution ? "warning" : "neutral"}`}
-                >
-                  {scenario.label}
-                </span>
-              </div>
-              <p>
-                60
-                cmを仮の判定ラインとした操作デモです。実際の除雪の判断基準や安全性を示すものではありません。
-              </p>
+            <div className="roof-actual-status">
+              <dl>
+                <div>
+                  <dt>超音波の計測距離</dt>
+                  <dd>
+                    {measuredDistance === null
+                      ? "―"
+                      : `${formatValue(measuredDistance)} cm`}
+                  </dd>
+                </div>
+                <div>
+                  <dt>無積雪時の基準距離</dt>
+                  <dd>
+                    {referenceDistance === null
+                      ? "未設定"
+                      : `${formatValue(referenceDistance)} cm`}
+                  </dd>
+                </div>
+              </dl>
+              <RoofDepthSettings source={source} calibration={calibration} />
             </div>
           ) : (
             <div className="roof-sensor-panel">

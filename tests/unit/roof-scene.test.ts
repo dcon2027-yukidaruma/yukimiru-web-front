@@ -82,8 +82,11 @@ test("scene renders generated buffers, handles context and async failure, operat
   const onUnavailable = vi.fn();
   const scene = mountRoofScene(host, overlay, onSnowError, onUnavailable);
   expect(host.querySelector("canvas")).toBeTruthy();
+  expect(host.dataset.snowDepth).toBe("unavailable");
+  scene.view("snow", null, "pi");
+  expect(generateSnowMesh).not.toHaveBeenCalled();
   scene.view("snow", 40, "pi");
-  await vi.waitFor(() => expect(onSnowError).toHaveBeenCalledWith(false));
+  await vi.waitFor(() => expect(host.dataset.snowDepth).toBe("40"));
   expect(generateSnowMesh).toHaveBeenCalledWith({
     ...roofDimensions,
     depthMeters: 0.4,
@@ -108,8 +111,14 @@ test("scene renders generated buffers, handles context and async failure, operat
   );
   scene.view("snow", 80, "pi");
   await vi.waitFor(() => expect(onSnowError).toHaveBeenCalledWith(true));
+  expect(host.dataset.snowDepth).toBe("unavailable");
+  scene.view("snow", 80, "pi");
+  await vi.waitFor(() => expect(host.dataset.snowDepth).toBe("80"));
   scene.view("snow", 0, "pi");
+  expect(host.dataset.snowDepth).toBe("0");
   expect(onSnowError).toHaveBeenLastCalledWith(false);
+  scene.view("snow", null, "pi");
+  expect(host.dataset.snowDepth).toBe("unavailable");
   let finish: (value: typeof mesh) => void;
   vi.mocked(generateSnowMesh).mockImplementationOnce(
     () =>
