@@ -331,8 +331,10 @@ describe("dashboard interactions", () => {
           response({ ...fixture, candidates: [], history: [fixture.latest!] }),
         ),
     );
-    renderDashboard();
+    const { container } = renderDashboard();
     expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.queryByText("データを読み込んでいます…")).toBeNull();
+    expect(container.querySelector(".feature-shelf .skeleton")).toBeNull();
     FakeEventSource.instances[0].refresh();
     expect(await screen.findByText("候補日の情報がありません。")).toBeTruthy();
   });
@@ -348,7 +350,11 @@ describe("dashboard interactions", () => {
       )
       .mockResolvedValueOnce(response({ ...fixture, stale: true }));
     vi.stubGlobal("fetch", mock);
-    const { unmount } = renderDashboard();
+    const { container, unmount } = renderDashboard();
+    expect(screen.getByText("データを読み込んでいます…")).toBeTruthy();
+    expect(container.querySelector(".feature-shelf .skeleton")).toBeTruthy();
+    expect(container.querySelector(".candidate-list .skeleton")).toBeTruthy();
+    expect(container.querySelector(".sensor-grid .skeleton")).toBeTruthy();
     const stream = FakeEventSource.instances[0];
     stream.refresh("unrecognized");
     stream.refresh();
@@ -356,6 +362,8 @@ describe("dashboard interactions", () => {
     expect(mock).toHaveBeenCalledTimes(1);
     await act(async () => finishInitial(response(fixture)));
     expect(await screen.findByText("更新なし・要確認")).toBeTruthy();
+    expect(screen.queryByText("データを読み込んでいます…")).toBeNull();
+    expect(container.querySelector(".sensor-grid .skeleton")).toBeNull();
     expect(mock).toHaveBeenCalledTimes(2);
     unmount();
     stream.refresh();

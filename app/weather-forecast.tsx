@@ -10,6 +10,7 @@ import {
   type WeatherForecast as Forecast,
 } from "../lib/weather";
 import styles from "./weather-forecast.module.css";
+import { LoadingStatus, Skeleton } from "./skeleton";
 
 const refreshMilliseconds = 30 * 60_000;
 const retryMilliseconds = 60_000;
@@ -134,9 +135,46 @@ export function WeatherForecast() {
           })}
         </ul>
       ) : (
-        <p className="empty" role="status">
-          気象予報を読み込んでいます…
-        </p>
+        <>
+          <LoadingStatus>気象予報を読み込んでいます…</LoadingStatus>
+          <ul className={styles.days} aria-hidden="true">
+            {Array.from({ length: 7 }, (_, index) => (
+              <li key={index} className={styles.day}>
+                <Skeleton width={64} height={16} />
+                <div className={styles.icon}>
+                  <Skeleton width={34} height={34} />
+                </div>
+                <p className={styles.condition}>
+                  <Skeleton width={52} height={13} />
+                </p>
+                <dl className={styles.temperatures}>
+                  {[0, 1].map((temperature) => (
+                    <div key={temperature}>
+                      <dt>
+                        <Skeleton width={28} height={11} />
+                      </dt>
+                      <dd>
+                        <Skeleton width={36} height={18} />
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+                <dl className={styles.metrics}>
+                  {[0, 1, 2].map((metric) => (
+                    <div key={metric}>
+                      <dt>
+                        <Skeleton width={64} height={11} />
+                      </dt>
+                      <dd>
+                        <Skeleton width={48} height={18} />
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
     </section>
   );

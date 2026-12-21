@@ -8,6 +8,7 @@ import { useRoofCalibration } from "../lib/roof-calibration";
 import { calculateSnowDepth } from "../lib/snow-depth";
 import { roofDepth } from "../lib/roof-scenario";
 import type { CameraAction, RoofScene } from "./roof-scene";
+import { LoadingStatus, Skeleton } from "./skeleton";
 
 const cameraControls: {
   action: CameraAction;
@@ -89,6 +90,7 @@ export function RoofVisual({
 
   const measuredDistance = depth.distanceCm;
   const referenceDistance = calibration?.referenceDistanceCm ?? null;
+  const loadingData = !data && !disconnected;
 
   return (
     <section className="roof-visual" aria-label="屋根雪の3Dモデル">
@@ -104,11 +106,15 @@ export function RoofVisual({
               data-render-state={status}
             >
               <div className="roof-canvas" ref={host} />
-              {status !== "ready" && (
+              {status === "loading" && (
+                <>
+                  <LoadingStatus>3Dモデルを読み込んでいます…</LoadingStatus>
+                  <Skeleton className="roof-model-skeleton" height="100%" />
+                </>
+              )}
+              {status === "unavailable" && (
                 <p className="roof-render-placeholder" role="status">
-                  {status === "loading"
-                    ? "3Dモデルを読み込んでいます…"
-                    : "この環境では3D表示を利用できません。積雪深の状態と計測値は右側または下で確認できます。"}
+                  この環境では3D表示を利用できません。積雪深の状態と計測値は右側または下で確認できます。
                 </p>
               )}
               {status === "ready" && snowError && (
@@ -151,7 +157,9 @@ export function RoofVisual({
               <div>
                 <dt>積雪深（推定）</dt>
                 <dd aria-live="polite">
-                  <strong>{depthLabel}</strong>
+                  <strong>
+                    {loadingData ? <Skeleton width="3em" /> : depthLabel}
+                  </strong>
                 </dd>
               </div>
               <div>
@@ -161,7 +169,7 @@ export function RoofVisual({
                 </dd>
               </div>
             </dl>
-            <p>{depthMessage}</p>
+            <p>{loadingData ? <Skeleton width="90%" /> : depthMessage}</p>
             <p>荷重センサーが未校正のため、除雪の必要性は判定できません。</p>
           </div>
           <div className="roof-actual-status">
@@ -169,9 +177,13 @@ export function RoofVisual({
               <div>
                 <dt>超音波の計測距離</dt>
                 <dd>
-                  {measuredDistance === null
-                    ? "―"
-                    : `${formatValue(measuredDistance)} cm`}
+                  {loadingData ? (
+                    <Skeleton width="4em" />
+                  ) : measuredDistance === null ? (
+                    "―"
+                  ) : (
+                    `${formatValue(measuredDistance)} cm`
+                  )}
                 </dd>
               </div>
               <div>

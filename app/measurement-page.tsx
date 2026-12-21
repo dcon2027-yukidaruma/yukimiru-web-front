@@ -11,6 +11,7 @@ import { UnderlineTab } from "@openameba/spindle-ui/NavigationTab";
 import { InlineNotification } from "@openameba/spindle-ui";
 import type { Dashboard, Source } from "../lib/dashboard";
 import { SiteHeader } from "./site-header";
+import { LoadingStatus } from "./skeleton";
 
 const sourceOptions = [
   { id: "simulation", label: "デモ・再生" },
@@ -115,9 +116,7 @@ export function MeasurementStatus({
         </div>
       )}
       {!data && !error && (
-        <p role="status" className="empty">
-          データを読み込んでいます…
-        </p>
+        <LoadingStatus>データを読み込んでいます…</LoadingStatus>
       )}
     </>
   );

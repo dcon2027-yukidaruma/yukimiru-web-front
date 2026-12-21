@@ -163,7 +163,7 @@ test("dedicated history page loads through shared measurement source", async () 
         : new Response(JSON.stringify({ ...fixture, stale: true })),
     ),
   );
-  render(
+  const { container } = render(
     <MeasurementSourceProvider>
       <HistoryPage />
     </MeasurementSourceProvider>,
@@ -171,10 +171,15 @@ test("dedicated history page loads through shared measurement source", async () 
   expect(
     screen.getByRole("heading", { level: 1, name: "計測の履歴" }),
   ).toBeTruthy();
+  expect(screen.getByText("データを読み込んでいます…")).toBeTruthy();
+  expect(container.querySelector(".chart-visual .skeleton")).toBeTruthy();
+  expect(screen.queryByRole("table")).toBeNull();
   expect(
     await screen.findByRole("heading", { name: "計測値の推移" }),
   ).toBeTruthy();
   expect(
     screen.getByText("最新データの取得状況を確認してください。"),
   ).toBeTruthy();
+  expect(container.querySelector(".skeleton")).toBeNull();
+  expect(screen.getByRole("table")).toBeTruthy();
 });

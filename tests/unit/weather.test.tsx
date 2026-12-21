@@ -105,10 +105,15 @@ describe("weather contract", () => {
 describe("weather shelf", () => {
   test("shows seven dates, units, source, timestamp, nulls and zero", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response(weatherFixture)));
-    render(<WeatherForecast />);
+    const { container } = render(<WeatherForecast />);
     expect(screen.getByText("気象予報を読み込んでいます…")).toBeTruthy();
+    expect(
+      container.querySelectorAll("ul[aria-hidden='true'] > li"),
+    ).toHaveLength(7);
+    expect(screen.queryByRole("list")).toBeNull();
     const days = await screen.findAllByRole("listitem");
     expect(days).toHaveLength(7);
+    expect(container.querySelector(".skeleton")).toBeNull();
     expect(screen.getByText("新潟県長岡市周辺")).toBeTruthy();
     expect(within(days[0]).getByText("強い雪")).toBeTruthy();
     expect(within(days[0]).getByText("32.4")).toBeTruthy();

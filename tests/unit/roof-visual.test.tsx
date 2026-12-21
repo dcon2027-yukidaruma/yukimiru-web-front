@@ -75,9 +75,11 @@ test("calculated snow and camera controls without sensor placement or inline set
   fixedClock();
   storeRoofCalibration("simulation", calibration);
   vi.stubGlobal("WebGL2RenderingContext", class {});
-  const { unmount, rerender } = render(
+  const { container, unmount, rerender } = render(
     <RoofVisual source="simulation" data={fixture} disconnected={false} />,
   );
+  expect(container.querySelector(".roof-model-skeleton")).toBeTruthy();
+  expect(screen.getByText("3Dモデルを読み込んでいます…")).toBeTruthy();
   expect(
     screen.getByRole("heading", { name: "再生データからの判断" }),
   ).toBeTruthy();
@@ -91,6 +93,7 @@ test("calculated snow and camera controls without sensor placement or inline set
     screen.getByRole("link", { name: "積雪深の設定" }).getAttribute("href"),
   ).toMatch(/^\/settings\/?$/);
   await waitFor(() => expect(fake.view).toHaveBeenCalledWith(40));
+  expect(container.querySelector(".roof-model-skeleton")).toBeNull();
   const next = {
     ...fixture,
     latest: {

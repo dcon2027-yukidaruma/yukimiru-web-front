@@ -281,10 +281,13 @@ h1 {
   gap: 4px;
   overflow-wrap: anywhere;
 }
-.feature-shelf dd span {
+.feature-shelf dd span:not(.skeleton) {
   font-size: 14px;
   font-weight: normal;
   color: var(--muted);
+}
+.feature-shelf dd .skeleton {
+  margin-block: 0.2em;
 }
 .feature-caption {
   color: var(--muted);
@@ -379,6 +382,9 @@ h3 {
   border-color: var(--accent);
   background: var(--accent-surface);
 }
+.candidate-list[aria-hidden="true"] .candidate-day {
+  cursor: default;
+}
 .candidate-day time {
   font-size: 14px;
   font-weight: normal;
@@ -457,7 +463,7 @@ h3 {
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
-.metrics dd span {
+.metrics dd span:not(.skeleton) {
   font-size: 13px;
   color: var(--muted);
   font-weight: normal;
@@ -480,6 +486,33 @@ h3 {
   border-radius: 6px;
   margin-bottom: 10px;
   font-size: 14px;
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.skeleton {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: middle;
+  border-radius: 4px;
+  background: var(--color-surface-tertiary);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .skeleton {
+    animation: skeleton-pulse 1.6s ease-in-out infinite;
+  }
+  @keyframes skeleton-pulse {
+    50% {
+      opacity: 0.5;
+    }
+  }
 }
 .chart {
   padding-block: 16px;
@@ -660,7 +693,7 @@ summary {
     font-size: 26px;
     gap: 2px;
   }
-  .feature-shelf dd span {
+  .feature-shelf dd span:not(.skeleton) {
     font-size: 11px;
   }
   .feature-caption {
@@ -723,7 +756,7 @@ summary {
   .metrics dd {
     font-size: 22px;
   }
-  .metrics dd span {
+  .metrics dd span:not(.skeleton) {
     font-size: 12px;
   }
   .provenance dl {
@@ -830,6 +863,11 @@ summary {
   font-size: 14px;
   color: var(--muted);
   pointer-events: none;
+}
+.roof-model-skeleton {
+  position: absolute;
+  inset: 0;
+  border-radius: 0;
 }
 .roof-render-error {
   inset: auto 10px 60px;
