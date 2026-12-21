@@ -1,11 +1,47 @@
+const apiHost = "api.yukimiru.iy0306.com";
+const tunnelOrigin = "https://api-yukimiru.iy0306.com";
+
+async function forwardApi(request, url) {
+  const target = new URL(tunnelOrigin);
+  target.pathname = url.pathname;
+  target.search = url.search;
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.delete("Host");
+  const upstream = new Request(target, {
+    method: request.method,
+    headers: requestHeaders,
+    body: request.body,
+    duplex: "half",
+  });
+  try {
+    const response = await fetch(upstream, {
+      redirect: "manual",
+      cache: "no-store",
+    });
+    const headers = new Headers(response.headers);
+    headers.set("Cache-Control", "no-store");
+    return new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    });
+  } catch {
+    return new Response("Upstream unavailable", {
+      status: 502,
+      headers: { "Cache-Control": "no-store" },
+    });
+  }
+}
+
 const worker = {
   async fetch(request, env) {
+    const url = new URL(request.url);
+    if (url.hostname === apiHost) return forwardApi(request, url);
     if (request.method !== "GET" && request.method !== "HEAD")
       return new Response("Method not allowed", {
         status: 405,
         headers: { Allow: "GET, HEAD" },
       });
-    const url = new URL(request.url);
     let path;
     try {
       path = decodeURIComponent(url.pathname);

@@ -7,7 +7,7 @@
 以下のリソースを用意します。
 
 - R2のプライベートバケット`yukimiru-web-front`
-- Worker`yukimiru-web-front`とカスタムドメイン`yukimiru.iy0306.com`（Wranglerによる配備時に設定します）
+- Worker`yukimiru-web-front`とカスタムドメイン`yukimiru.iy0306.com`、`api.yukimiru.iy0306.com`（Wranglerによる配備時に設定します）
 - GitHub Actionsの`production`環境（`main`ブランチに限定）
 
 GitHub Actionsの変数・環境シークレットには以下を設定します。
@@ -25,7 +25,7 @@ GitHub Actionsの変数・環境シークレットには以下を設定します
 
 `NEXT_PUBLIC_`の変数は、Next.jsの静的ファイルに含まれます。公開できる値だけを設定してください。SentryとDatadogの認証用APIキーを入れないでください。
 
-本番APIは`https://api.yukimiru.iy0306.com`を使用し、CORSで`https://yukimiru.iy0306.com`からのアクセスを許可する必要があります。
+本番APIは`https://api.yukimiru.iy0306.com`を使用し、CORSで`https://yukimiru.iy0306.com`からのアクセスを許可する必要があります。CloudflareのUniversal SSLでは多階層のAPIドメインをカバーできないため、APIドメインもWorkerのカスタムドメインとして設定します。WorkerはAPIホストへのリクエストだけを、Cloudflare Tunnelの第一階層のホスト`https://api-yukimiru.iy0306.com`に転送します。メソッド、パス、クエリ、ボディ、認証ヘッダーとCORS関連ヘッダーを維持し、応答をキャッシュしません。TunnelのオリジンへのHostヘッダーは`api.yukimiru.iy0306.com`に設定し、サーバー側のTraefikが処理します。
 
 ## 配信と復旧
 

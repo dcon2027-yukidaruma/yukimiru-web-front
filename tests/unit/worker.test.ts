@@ -1,4 +1,6 @@
-import { describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
+
+afterEach(() => vi.unstubAllGlobals());
 import worker from "../../worker/index.js";
 
 const object = {
@@ -75,5 +77,112 @@ describe("R2 static Worker", () => {
       expect((await request(path)).status).toBe(400);
     }
     expect(get).not.toHaveBeenCalled();
+  });
+});
+
+describe("API host proxy", () => {
+  const apiOrigin = "https://api.yukimiru.iy0306.com";
+  const tunnelOrigin = "https://api-yukimiru.iy0306.com";
+  const frontOrigin = "https://yukimiru.iy0306.com";
+  const env = { ASSETS: { get: vi.fn() }, RELEASE: "releases/test" };
+
+  test("forwards ingestion method, escaped path, query, body and authentication to the fixed tunnel", async () => {
+    const fetchMock = vi
+      .fn<(request: Request, init: RequestInit) => Promise<Response>>()
+      .mockResolvedValue(
+        new Response("created", {
+          status: 201,
+          headers: {
+            "Access-Control-Allow-Origin": frontOrigin,
+            "Cache-Control": "public, max-age=300",
+          },
+        }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+    const request = new Request(
+      `${apiOrigin}/api/v1/readings?source=test%2Fvalue`,
+      {
+        method: "POST",
+        headers: {
+          host: "unexpected.example",
+          authorization: "Bearer example-test-token",
+          origin: frontOrigin,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ readings: {} }),
+      },
+    );
+    const result = await worker.fetch(request, env);
+    expect(fetchMock).toHaveBeenCalledOnce();
+    const [forwarded, init] = fetchMock.mock.calls[0];
+    expect(forwarded.url).toBe(
+      `${tunnelOrigin}/api/v1/readings?source=test%2Fvalue`,
+    );
+    expect(forwarded.method).toBe("POST");
+    expect(forwarded.headers.get("host")).toBeNull();
+    expect(forwarded.headers.get("authorization")).toBe(
+      "Bearer example-test-token",
+    );
+    expect(forwarded.headers.get("origin")).toBe(frontOrigin);
+    expect(forwarded.headers.get("content-type")).toBe("application/json");
+    expect(await forwarded.json()).toEqual({ readings: {} });
+    expect(init).toEqual({ redirect: "manual", cache: "no-store" });
+
+    expect(result.status).toBe(201);
+    expect(await result.text()).toBe("created");
+    expect(result.headers.get("Access-Control-Allow-Origin")).toBe(frontOrigin);
+    expect(result.headers.get("Cache-Control")).toBe("no-store");
+    expect(env.ASSETS.get).not.toHaveBeenCalled();
+  });
+
+  test("forwards preflight and preserves CORS response headers", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (request: Request) => {
+        expect(request.method).toBe("OPTIONS");
+        expect(request.headers.get("Access-Control-Request-Method")).toBe(
+          "POST",
+        );
+        return new Response(null, {
+          status: 204,
+          headers: {
+            "Access-Control-Allow-Origin": frontOrigin,
+            "Access-Control-Allow-Methods": "POST, GET",
+          },
+        });
+      }),
+    );
+    const result = await worker.fetch(
+      new Request(`${apiOrigin}/api/v1/readings`, {
+        method: "OPTIONS",
+        headers: {
+          origin: frontOrigin,
+          "Access-Control-Request-Method": "POST",
+        },
+      }),
+      env,
+    );
+    expect(result.status).toBe(204);
+    expect(result.headers.get("Access-Control-Allow-Methods")).toBe(
+      "POST, GET",
+    );
+    expect(result.headers.get("Cache-Control")).toBe("no-store");
+  });
+
+  test("does not follow upstream redirects or cache upstream failures", async () => {
+    const upstream = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(null, { status: 307, headers: { location: "/healthz" } }),
+      )
+      .mockRejectedValueOnce(new Error("offline"));
+    vi.stubGlobal("fetch", upstream);
+    const request = () => new Request(`${apiOrigin}/healthz`);
+    const redirect = await worker.fetch(request(), env);
+    expect(redirect.status).toBe(307);
+    expect(redirect.headers.get("location")).toBe("/healthz");
+    const failure = await worker.fetch(request(), env);
+    expect(failure.status).toBe(502);
+    expect(failure.headers.get("Cache-Control")).toBe("no-store");
   });
 });
