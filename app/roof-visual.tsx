@@ -157,7 +157,7 @@ export function RoofVisual({
             </h3>
             <dl>
               <div>
-                <dt>積雪深（推定）</dt>
+                <dt>積雪深</dt>
                 <dd aria-live="polite">
                   <strong>
                     {loadingData ? <Skeleton width="3em" /> : depthLabel}

@@ -85,6 +85,7 @@ test("calculated snow and camera controls without sensor placement or inline set
   expect(
     screen.getByRole("heading", { name: "再生データからの判断" }),
   ).toBeTruthy();
+  expect(screen.getByText("積雪深", { exact: true })).toBeTruthy();
   expect(screen.getAllByText("40 cm")).toHaveLength(1);
   expect(
     container.querySelectorAll(".roof-actual-status:first-child p"),

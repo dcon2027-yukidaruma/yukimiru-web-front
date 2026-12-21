@@ -24,7 +24,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "ユキミル | 屋根雪モニター",
     description:
-      "屋根雪の計測データと積雪深（推定）、降雪・除雪の見通しを確認できます。",
+      "屋根雪の計測データと積雪深、降雪・除雪の見通しを確認できます。",
     url: "/",
     siteName: "ユキミル",
     locale: "ja_JP",
@@ -43,7 +43,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "ユキミル | 屋根雪モニター",
     description:
-      "屋根雪の計測データと積雪深（推定）、降雪・除雪の見通しを確認できます。",
+      "屋根雪の計測データと積雪深、降雪・除雪の見通しを確認できます。",
     images: [
       {
         url: "/social-card.png?v=logo",
