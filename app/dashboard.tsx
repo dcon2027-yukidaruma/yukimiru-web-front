@@ -10,12 +10,14 @@ import type { OutlookRange } from "../lib/weather";
 import {
   type Dashboard,
   type Source,
+  distanceCmMetric,
   formatSensorError,
   formatTime,
   formatValue,
   readValue,
   sensors,
   sensorState,
+  series,
   stateLabels,
 } from "../lib/dashboard";
 
@@ -44,7 +46,8 @@ function DashboardContent({
   range: OutlookRange;
   onRangeChange: (range: OutlookRange) => void;
 }) {
-  const { data, error } = useDashboard(source);
+  const { data, error, live } = useDashboard(source);
+  const disconnected = error && !live;
   const loading = !data && !error;
   return (
     <>
@@ -65,10 +68,10 @@ function DashboardContent({
           </p>
         </div>
       </div>
-      <MeasurementStatus data={data} error={error} />
-      <RoofVisual data={data} source={source} disconnected={error} />
+      <MeasurementStatus data={data} error={error} live={live} />
+      <RoofVisual data={data} source={source} disconnected={disconnected} />
       {(data || loading) && (
-        <SnapshotFeature data={data} disconnected={error} />
+        <SnapshotFeature data={data} disconnected={disconnected} />
       )}
       <SnowOutlook range={range} onRangeChange={onRangeChange} />
       {(data || loading) && (
@@ -78,7 +81,7 @@ function DashboardContent({
               <h2 id="sensors-heading">現在の計測値</h2>
               <p>全7系統の計測値と状態</p>
             </div>
-            {(data?.stale || error) && (
+            {(data?.stale || disconnected) && (
               <span className="badge warning">更新なし・要確認</span>
             )}
           </div>
@@ -146,6 +149,11 @@ function DashboardContent({
   );
 }
 
+const highlights = [
+  ...series.filter(({ sensor }) => sensor === "am2302"),
+  { ...distanceCmMetric, sensor: "hc_sr04", label: "超音波距離" },
+];
+
 function SnapshotFeature({
   data,
   disconnected,
@@ -153,11 +161,6 @@ function SnapshotFeature({
   data: Dashboard | null;
   disconnected: boolean;
 }) {
-  const highlights = [
-    { sensor: "am2302", key: "temperature_c", label: "気温", unit: "℃" },
-    { sensor: "am2302", key: "humidity_percent", label: "湿度", unit: "%" },
-    { sensor: "hc_sr04", key: "distance_cm", label: "超音波距離", unit: "cm" },
-  ];
   return (
     <div className="feature-shelf" aria-label="主要な最新計測値">
       <dl>
@@ -173,6 +176,7 @@ function SnapshotFeature({
                       state === "ok" || state === "uncalibrated"
                         ? readValue(data.latest, metric.sensor, metric.key)
                         : null,
+                      metric.digits,
                     )}
                     <span>{metric.unit}</span>
                   </>

@@ -78,17 +78,38 @@ export function mountRoofScene(
   let currentDepth: number | null = null;
   let snowRenderFailed = false;
   let shadowDirty = true;
+  let pendingFrame: number | null = null;
+  let width = 0;
+  let height = 0;
+
+  function requestRender() {
+    if (disposed || pendingFrame !== null) return;
+    pendingFrame = requestAnimationFrame(() => {
+      pendingFrame = null;
+      render();
+    });
+  }
+
+  function cancelRender() {
+    if (pendingFrame !== null) cancelAnimationFrame(pendingFrame);
+    pendingFrame = null;
+  }
 
   function render() {
     if (disposed) return;
+    // リサイズや雪面生成で即時描画する場合は、予約済みの視点変更もここで反映する。
+    cancelRender();
     if (shadowDirty) renderer.shadowMap.needsUpdate = true;
     renderer.render(scene, camera);
     shadowDirty = false;
   }
 
   function resize() {
-    const width = Math.max(1, host.clientWidth);
-    const height = Math.max(1, host.clientHeight);
+    const nextWidth = Math.max(1, host.clientWidth);
+    const nextHeight = Math.max(1, host.clientHeight);
+    if (width === nextWidth && height === nextHeight) return;
+    width = nextWidth;
+    height = nextHeight;
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
     renderer.setSize(width, height, false);
@@ -96,7 +117,7 @@ export function mountRoofScene(
   }
   const observer = new ResizeObserver(resize);
   observer.observe(host);
-  controls.addEventListener("change", render);
+  controls.addEventListener("change", requestRender);
   renderer.domElement.addEventListener("webglcontextlost", onUnavailable);
   resize();
 
@@ -106,6 +127,7 @@ export function mountRoofScene(
     snow.geometry.dispose();
     snow = null;
     shadowDirty = true;
+    requestRender();
   }
 
   async function updateSnow(depthCm: number, request: number) {
@@ -141,29 +163,23 @@ export function mountRoofScene(
       host.dataset.snowDepth = "unavailable";
       snowRenderFailed = true;
       onSnowError(true);
-      render();
     }
   }
 
   return {
     view(depthCm) {
-      const changed = depthCm !== currentDepth || snowRenderFailed;
+      if (depthCm === currentDepth && !snowRenderFailed) return;
       currentDepth = depthCm;
-      if (changed) {
-        const request = ++generation;
-        clearSnow();
-        host.dataset.snowDepth = depthCm === 0 ? "0" : "unavailable";
-        snowRenderFailed = false;
-        onSnowError(false);
-        if (depthCm !== null && depthCm > 0) void updateSnow(depthCm, request);
-      }
-      shadowDirty = true;
-      render();
+      const request = ++generation;
+      clearSnow();
+      host.dataset.snowDepth = depthCm === 0 ? "0" : "unavailable";
+      snowRenderFailed = false;
+      onSnowError(false);
+      if (depthCm !== null && depthCm > 0) void updateSnow(depthCm, request);
     },
     camera(action) {
       if (action === "reset") {
         controls.reset();
-        render();
         return;
       }
       const offset = camera.position.clone().sub(controls.target);
@@ -202,13 +218,13 @@ export function mountRoofScene(
         offset.setFromSpherical(spherical).add(controls.target),
       );
       controls.update();
-      render();
     },
     dispose() {
       disposed = true;
       generation++;
+      cancelRender();
       observer.disconnect();
-      controls.removeEventListener("change", render);
+      controls.removeEventListener("change", requestRender);
       controls.dispose();
       renderer.domElement.removeEventListener(
         "webglcontextlost",

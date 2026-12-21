@@ -186,6 +186,13 @@ p {
   flex: 1;
   gap: 24px;
 }
+.site-device {
+  margin-inline-start: auto;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: end;
+  overflow-wrap: anywhere;
+}
 .site-navigation a {
   display: flex;
   align-items: center;
@@ -655,8 +662,14 @@ summary {
   .feature-shelf {
     padding-block: 12px;
   }
+  .feature-shelf dl {
+    grid-template-columns: 1fr 1fr 1.2fr;
+  }
   .feature-shelf dl > div {
     padding-inline: 9px;
+  }
+  .feature-shelf dl > div:last-child {
+    padding-right: 0;
   }
   .feature-shelf dt {
     font-size: 12px;
@@ -768,8 +781,11 @@ summary {
   cursor: grabbing;
 }
 .roof-camera-controls {
+  position: relative;
+}
+.roof-camera-toolbar {
   position: absolute;
-  bottom: 12px;
+  bottom: calc(100% + 12px);
   left: 50%;
   transform: translateX(-50%);
   display: flex;
@@ -798,6 +814,34 @@ summary {
 .roof-camera-controls button:disabled {
   opacity: 0.45;
   cursor: default;
+}
+.roof-camera-controls .roof-camera-toggle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.roof-camera-toggle[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.roof-camera-rotations {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 96px));
+  justify-content: center;
+  gap: 4px;
+  padding: 4px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+.roof-camera-rotations button {
+  color: var(--accent-ink);
+  background: var(--accent-surface);
+  font-size: 14px;
+  line-height: 1.4;
+  min-height: 44px;
+  padding-inline: 2px;
+  outline-offset: -3px;
 }
 .roof-render-placeholder {
   position: absolute;
@@ -896,6 +940,7 @@ summary {
   margin-top: 0;
 }
 .roof-depth-settings .spui-TextField {
+  --color-border-medium-emphasis: var(--color-border-high-emphasis);
   min-width: 0;
   font-size: 16px;
 }
@@ -921,7 +966,7 @@ summary {
   flex-wrap: wrap;
   gap: 8px;
 }
-.roof-depth-settings [role="status"] {
+.roof-depth-settings [role="status"]:not(:empty) {
   margin-top: 12px;
   color: var(--muted);
   font-size: 13px;
@@ -939,8 +984,8 @@ summary {
   .roof-viewport {
     height: clamp(290px, 76vw, 370px);
   }
-  .roof-camera-controls {
-    bottom: 8px;
+  .roof-camera-toolbar {
+    bottom: calc(100% + 8px);
   }
   .roof-camera-controls button {
     min-height: 44px;

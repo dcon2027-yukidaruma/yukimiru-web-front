@@ -1,4 +1,4 @@
-import { apiOrigin, type Source } from "./dashboard";
+import { apiOrigin, deviceId, type Source } from "./dashboard";
 
 const setupTimeout = 45_000;
 const heartbeatTimeout = 35_000;
@@ -83,7 +83,7 @@ export function subscribeRealtime(
       const session = await signalRequest<{
         token: string;
         sessionDescription: RTCSessionDescriptionInit;
-      }>("session", { source }, connection);
+      }>("session", { device_id: deviceId, source }, connection);
       peer = new RTCPeerConnection({
         iceServers: [{ urls: "stun:stun.cloudflare.com:3478" }],
       });
@@ -111,14 +111,16 @@ export function subscribeRealtime(
         () => pc.connectionState === "connected",
         connection,
       );
-      const { channelId } = await signalRequest<{ channelId: number }>(
-        "channel",
-        { token: session.token },
-        connection,
-      );
+      const { channelId, channelName = `readings-${source}` } =
+        await signalRequest<{
+          channelId: number;
+          channelName?: string;
+        }>("channel", { token: session.token }, connection);
       if (!Number.isInteger(channelId) || channelId < 0 || channelId > 65534)
         throw new Error("Invalid DataChannel ID");
-      const channel = pc.createDataChannel(`readings-${source}`, {
+      if (typeof channelName !== "string" || !channelName)
+        throw new Error("Invalid DataChannel name");
+      const channel = pc.createDataChannel(channelName, {
         negotiated: true,
         id: channelId,
       });

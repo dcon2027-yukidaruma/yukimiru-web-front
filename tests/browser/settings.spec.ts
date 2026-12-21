@@ -1,3 +1,4 @@
+import type { Locator } from "@playwright/test";
 import { expect, test } from "./test";
 import { fixture } from "../fixtures";
 
@@ -104,3 +105,71 @@ test("navigates to the standalone history page from settings", async ({
     page.getByRole("heading", { level: 1, name: "計測の履歴" }),
   ).toBeVisible();
 });
+
+function fieldContrast(field: Locator, indicator: "border" | "outline") {
+  return field.evaluate((input, indicator) => {
+    // Composite the translucent Spindle colors over the surrounding surface.
+    const ctx = document.createElement("canvas").getContext("2d")!;
+    function paint(color: string) {
+      ctx.fillStyle = color;
+      ctx.fillRect(0, 0, 1, 1);
+    }
+    function luminance() {
+      const [r, g, b] = Array.from(
+        ctx.getImageData(0, 0, 1, 1).data,
+        (byte) => {
+          const c = byte / 255;
+          return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+        },
+      );
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    }
+    const layers = [];
+    for (let el = input.parentElement; el; el = el.parentElement) {
+      layers.push(getComputedStyle(el).backgroundColor);
+    }
+    layers.reverse().forEach(paint);
+    const surface = luminance();
+    const style = getComputedStyle(input);
+    if (indicator === "border") {
+      if (!parseFloat(style.borderTopWidth)) return 0;
+      paint(style.backgroundColor);
+      paint(style.borderTopColor);
+    } else {
+      if (!parseFloat(style.outlineWidth)) return 0;
+      paint(style.outlineColor);
+    }
+    const edge = luminance();
+    return (Math.max(surface, edge) + 0.05) / (Math.min(surface, edge) + 0.05);
+  }, indicator);
+}
+
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`distance field has distinct empty, focused and invalid states in ${colorScheme} mode`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme });
+    await page.goto("/settings/");
+    const region = page.getByRole("region", { name: "実測", exact: true });
+    const distance = region.getByLabel("無積雪時の基準距離（cm）");
+    const confirmation = region.getByRole("checkbox");
+    await expect(distance).toBeEmpty();
+    await expect(distance).not.toBeFocused();
+    await expect(distance).toHaveCSS("outline-style", "none");
+    expect(await fieldContrast(distance, "border")).toBeGreaterThanOrEqual(3);
+    const normalBorder = await distance.evaluate(
+      (el) => getComputedStyle(el).borderTopColor,
+    );
+
+    await confirmation.press("Shift+Tab");
+    await expect(distance).toBeFocused();
+    await expect(distance).toHaveCSS("outline-style", "solid");
+    expect(await fieldContrast(distance, "outline")).toBeGreaterThanOrEqual(3);
+
+    await distance.fill("401");
+    await confirmation.check();
+    await region.getByRole("button", { name: "保存する" }).click();
+    await expect(distance).not.toHaveCSS("border-top-color", normalBorder);
+    expect(await fieldContrast(distance, "border")).toBeGreaterThanOrEqual(3);
+  });
+}

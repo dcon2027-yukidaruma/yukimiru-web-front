@@ -4,6 +4,10 @@
   "main": "worker/index.js",
   "compatibility_date": "2026-12-21",
   "workers_dev": false,
+  "observability": {
+    "redact_query_string": true,
+    "logs": { "enabled": true, "invocation_logs": false },
+  },
   "routes": [
     { "pattern": "yukimiru.iy0306.com", "custom_domain": true },
     { "pattern": "api.yukimiru.iy0306.com", "custom_domain": true },

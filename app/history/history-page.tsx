@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Button } from "@openameba/spindle-ui/Button";
 import ChevronDown from "@openameba/spindle-ui/Icon/ChevronDown";
 import { Table } from "@openameba/spindle-ui/Table";
@@ -21,11 +21,15 @@ import {
   historyRecords,
 } from "../../lib/history";
 import { useDashboard } from "../../lib/use-dashboard";
+import { useHistoryPage } from "../../lib/use-history-page";
 import { DatePicker } from "./date-picker";
 import { HistoryPagination } from "./history-pagination";
+import { HistoryWindowControls, useHistoryWindow } from "./history-window";
 import styles from "./history.module.css";
 
 const pageSize = 25;
+const allDates = { start: "", end: "" };
+type Period = typeof allDates;
 
 export function HistoryPage() {
   return (
@@ -37,24 +41,22 @@ export function HistoryPage() {
 }
 
 function HistoryContent({ source }: { source: Source }) {
-  const [period, setPeriod] = useState({ start: "", end: "" });
-  const { data, error } = useDashboard(source, period);
+  const [period, setPeriod] = useState<Period | null>(null);
+  const { data, error } = useDashboard(source, period ?? allDates);
   return (
     <>
       <div className="page-heading">
         <h1>計測の履歴</h1>
       </div>
-      <MeasurementStatus data={data} error={error} />
-      {!data && !error && <HistorySkeleton />}
-      {data && (
-        <>
-          {(data.stale || error) && (
-            <p className={styles.stale}>
-              最新データの取得状況を確認してください。
-            </p>
-          )}
-          <History data={data} onPeriodChange={setPeriod} />
-        </>
+      {!data?.history_pending && (!period || error) && (
+        <MeasurementStatus data={data} error={error} />
+      )}
+      {!period && !data && !error && <HistorySkeleton />}
+      {data && (data.stale || error) && !data.history_pending && (
+        <p className={styles.stale}>最新データの取得状況を確認してください。</p>
+      )}
+      {(data || period) && (
+        <History data={data} error={error} onPeriodChange={setPeriod} />
       )}
     </>
   );
@@ -143,33 +145,25 @@ function HistorySkeleton() {
 
 export function History({
   data,
+  error = false,
   onPeriodChange,
 }: {
-  data: Dashboard;
-  onPeriodChange?: (period: { start: string; end: string }) => void;
+  data: Dashboard | null;
+  error?: boolean;
+  onPeriodChange?: (period: Period) => void;
 }) {
   const [selected, setSelected] = useState(series[0].id);
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
   const [filter, setFilter] = useState<"all" | SensorState>("all");
-  const [page, setPage] = useState(0);
+  const recordsHeading = useRef<HTMLHeadingElement>(null);
+  const { resetPage, getPage } = useHistoryPage();
+  const selection = useHistoryWindow(data, start, end, resetPage);
+  const { samples, page, onPageChange, pending } = getPage(
+    selection.current?.history ?? [],
+  );
   const item = series.find(({ id }) => id === selected)!;
-  const points = historyRecords(
-    data.history,
-    item.sensor,
-    item.key,
-    start,
-    end,
-  );
-  const values = points.flatMap((point) =>
-    point.value === null ? [] : [point.value],
-  );
-  const min = Math.min(...values);
-  const max = Math.max(...values);
-  const flat = max === min;
-  const extent = max - min;
-  const startTime = Date.parse(points[0]?.date ?? "");
-  const timeRange = Date.parse(points.at(-1)?.date ?? "") - startTime;
+  const points = historyRecords(samples, item.sensor, item.key, start, end);
   const filtered = points
     .filter((point) => filter === "all" || point.state === filter)
     .reverse();
@@ -178,18 +172,13 @@ export function History({
   const pageStart = currentPage * pageSize;
   const visible = filtered.slice(pageStart, pageStart + pageSize);
   const invalidPeriod = !!start && !!end && start > end;
-  const initialDate = formatHistoryDate(
-    data.latest?.observed_at ?? new Date().toISOString(),
+  const complete = data && !invalidPeriod && !data.history_pending;
+  const [defaultDate] = useState(() =>
+    formatHistoryDate(data?.latest?.observed_at ?? new Date().toISOString()),
   );
-
-  function plot(index: number, value: number) {
-    return [
-      timeRange > 0
-        ? 30 + ((Date.parse(points[index].date) - startTime) / timeRange) * 540
-        : 300,
-      flat ? 90 : 150 - ((value - min) / extent) * 120,
-    ];
-  }
+  const initialDate = data?.latest
+    ? formatHistoryDate(data.latest.observed_at)
+    : defaultDate;
 
   return (
     <div className={styles.history}>
@@ -205,7 +194,7 @@ export function History({
                 value={selected}
                 onChange={(event) => {
                   setSelected(event.target.value);
-                  setPage(0);
+                  resetPage();
                 }}
               >
                 {series.map((metric) => (
@@ -224,7 +213,7 @@ export function History({
             onChange={(value) => {
               setStart(value);
               onPeriodChange?.({ start: value, end });
-              setPage(0);
+              selection.reset();
             }}
           />
           <DatePicker
@@ -234,7 +223,7 @@ export function History({
             onChange={(value) => {
               setEnd(value);
               onPeriodChange?.({ start, end: value });
-              setPage(0);
+              selection.reset();
             }}
           />
           {(start || end) && (
@@ -245,7 +234,7 @@ export function History({
                 setStart("");
                 setEnd("");
                 onPeriodChange?.({ start: "", end: "" });
-                setPage(0);
+                selection.reset();
               }}
             >
               期間を解除
@@ -257,11 +246,47 @@ export function History({
             開始日は終了日以前に設定してください。
           </p>
         )}
-        {!invalidPeriod && data.history_limited && (
-          <p className={styles.stale}>
-            対象期間の最新1,000件を表示しています。日付を指定して絞り込めます。
+        {!invalidPeriod && !data && !error && (
+          <p role="status">選択した期間の履歴を読み込んでいます…</p>
+        )}
+        {data?.history_pending && (
+          <p role="status">
+            {error
+              ? "残りの履歴を取得できませんでした。取得できた記録のみ表示しています。"
+              : "履歴を集計中です。取得できた記録から表示しています。"}
           </p>
         )}
+        {complete && (
+          <HistoryWindowControls records={points} selection={selection} />
+        )}
+        {complete && renderChart()}
+      </section>
+      {data && !invalidPeriod && renderRecords()}
+    </div>
+  );
+
+  function renderChart() {
+    const values = points.flatMap((point) =>
+      point.value === null ? [] : [point.value],
+    );
+    const min = Math.min(...values);
+    const max = Math.max(...values);
+    const flat = max === min;
+    const extent = max - min;
+    const startTime = Date.parse(points[0]?.date ?? "");
+    const timeRange = Date.parse(points.at(-1)?.date ?? "") - startTime;
+    function plot(index: number, value: number) {
+      return [
+        timeRange > 0
+          ? 30 +
+            ((Date.parse(points[index].date) - startTime) / timeRange) * 540
+          : 300,
+        flat ? 90 : 150 - ((value - min) / extent) * 120,
+      ];
+    }
+
+    return (
+      <>
         <ul className={styles.summary} aria-label="計測の集計">
           <li>
             有効な計測値
@@ -333,7 +358,7 @@ export function History({
                         ? plot(index + 1, next.value)
                         : [x, y];
                     return (
-                      <g key={`${point.date}-${index}`}>
+                      <g key={point.date}>
                         {next?.value != null && (
                           <line
                             x1={x}
@@ -363,10 +388,17 @@ export function History({
             <p className="empty">表示できる履歴がありません。</p>
           )}
         </div>
-      </section>
+      </>
+    );
+  }
+
+  function renderRecords() {
+    return (
       <section className="section" aria-labelledby="history-records-heading">
         <div className={`section-heading ${styles.recordsHeading}`}>
-          <h2 id="history-records-heading">記録の一覧</h2>
+          <h2 id="history-records-heading" ref={recordsHeading} tabIndex={-1}>
+            記録の一覧
+          </h2>
           <label className={styles.stateFilter}>
             状態
             <span className={styles.selectControl}>
@@ -374,7 +406,7 @@ export function History({
                 value={filter}
                 onChange={(event) => {
                   setFilter(event.target.value as typeof filter);
-                  setPage(0);
+                  resetPage();
                 }}
               >
                 <option value="all">すべて</option>
@@ -398,8 +430,8 @@ export function History({
               </Table.Row>
             </Table.Header>
             <Table.Body>
-              {visible.map((point, index) => (
-                <Table.Row key={`${point.date}-${index}`}>
+              {visible.map((point) => (
+                <Table.Row key={point.date}>
                   <Table.Cell>
                     <time dateTime={point.date}>
                       {formatHistoryTime(point.date)}
@@ -422,21 +454,38 @@ export function History({
               ))}
             </Table.Body>
           </Table.Frame>
-          {visible.length === 0 && (
+          {complete && visible.length === 0 && (
             <p className="empty">該当する記録がありません。</p>
           )}
         </div>
-        {filtered.length > 0 && (
+        {complete && filtered.length > 0 && (
           <HistoryPagination
             page={currentPage}
             pages={pages}
             start={pageStart + 1}
             end={pageStart + visible.length}
             total={filtered.length}
-            onPageChange={setPage}
+            onPageChange={onPageChange}
           />
         )}
+        <div
+          aria-live="polite"
+          className={pending ? styles.pagination : undefined}
+        >
+          {pending && (
+            <Button
+              variant="outlined"
+              size="medium"
+              onClick={() => {
+                resetPage();
+                recordsHeading.current?.focus();
+              }}
+            >
+              最新の記録を反映して先頭へ
+            </Button>
+          )}
+        </div>
       </section>
-    </div>
-  );
+    );
+  }
 }

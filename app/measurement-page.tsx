@@ -87,9 +87,11 @@ export function MeasurementPage({
 export function MeasurementStatus({
   data,
   error,
+  live = false,
 }: {
   data: Dashboard | null;
   error: boolean;
+  live?: boolean;
 }) {
   return (
     <>
@@ -98,12 +100,16 @@ export function MeasurementStatus({
           <InlineNotification.Frame visible variant="error" role="alert">
             <InlineNotification.Text>
               <InlineNotification.Title>
-                データを取得できませんでした。
+                {live
+                  ? "計測データを同期できませんでした。"
+                  : "データを取得できませんでした。"}
               </InlineNotification.Title>
               <InlineNotification.Description>
-                {data
-                  ? "前回取得したデータを表示しています。"
-                  : "通信環境やサーバーをご確認ください。"}
+                {live
+                  ? "リアルタイムで受信した最新の計測値を表示しています。過去の計測に抜けがある可能性があります。"
+                  : data
+                    ? "前回取得したデータを表示しています。"
+                    : "通信環境やサーバーをご確認ください。"}
               </InlineNotification.Description>
             </InlineNotification.Text>
           </InlineNotification.Frame>

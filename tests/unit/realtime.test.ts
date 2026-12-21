@@ -1,8 +1,8 @@
+import { useDashboard } from "../../lib/use-dashboard";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { mergeLiveReading } from "../../lib/dashboard";
+import { mergeLiveReading, type Source } from "../../lib/dashboard";
 import { subscribeRealtime } from "../../lib/realtime";
-import { useDashboard } from "../../lib/use-dashboard";
 import { fixture } from "../fixtures";
 
 class FakeChannel extends EventTarget {
@@ -30,71 +30,153 @@ class FakePeer extends EventTarget {
   }
 }
 
+function historyResponse(latest: typeof fixture.latest = null) {
+  return Response.json({ latest, samples: latest ? [latest] : [], next: null });
+}
+
+async function realtimeResponse(url: URL) {
+  switch (url.pathname) {
+    case "/api/v1/history":
+      return historyResponse();
+    case "/api/v1/dashboard":
+      return Response.json(fixture);
+    case "/api/v1/realtime/session":
+      return Response.json({
+        token: "token",
+        sessionDescription: { type: "offer", sdp: "offer" },
+      });
+    case "/api/v1/realtime/answer":
+      return Response.json({ ok: true });
+    case "/api/v1/realtime/channel":
+      return Response.json({ channelId: 4 });
+    default:
+      return new Response(null, { status: 404 });
+  }
+}
+
+class FakeEvents {
+  static instances: FakeEvents[] = [];
+  onmessage?: (event: MessageEvent) => void;
+  close = vi.fn();
+  constructor() {
+    FakeEvents.instances.push(this);
+  }
+  refresh() {
+    this.onmessage?.(new MessageEvent("message", { data: "refresh" }));
+  }
+}
+
+function renderHistory() {
+  return renderHook(
+    ({ source, start, end }) => useDashboard(source, { start, end }),
+    { initialProps: { source: "simulation" as Source, start: "", end: "" } },
+  );
+}
+
+function mockSignaling(channelName?: unknown, data = fixture) {
+  const request = vi.fn<(url: URL, options: RequestInit) => Promise<Response>>(
+    async (url) => {
+      switch (url.pathname) {
+        case "/api/v1/dashboard":
+          return Response.json(data);
+        case "/api/v1/realtime/session":
+          return Response.json({
+            token: "token",
+            sessionDescription: { type: "offer", sdp: "offer" },
+          });
+        case "/api/v1/realtime/answer":
+          return Response.json({ ok: true });
+        case "/api/v1/realtime/channel":
+          return Response.json({ channelId: 4, channelName });
+        default:
+          return new Response(null, { status: 404 });
+      }
+    },
+  );
+  vi.stubGlobal("RTCPeerConnection", FakePeer);
+  vi.stubGlobal("fetch", request);
+  return request;
+}
+
 afterEach(() => {
   vi.unstubAllGlobals();
+  FakeEvents.instances = [];
+  vi.unstubAllEnvs();
   vi.useRealTimers();
   FakePeer.instances = [];
 });
 
 describe("Realtime DataChannel", () => {
-  test("dashboard displays a pushed measurement and keeps R2 history", async () => {
-    vi.stubGlobal("RTCPeerConnection", FakePeer);
-    vi.stubGlobal("EventSource", undefined);
-    const fetchMock = vi.fn(async (url: URL) => {
-      switch (url.pathname) {
-        case "/api/v1/dashboard":
-          return Response.json(fixture);
-        case "/api/v1/realtime/session":
-          return Response.json({
-            token: "token",
-            sessionDescription: { type: "offer", sdp: "offer" },
-          });
-        case "/api/v1/realtime/answer":
-          return Response.json({ ok: true });
-        case "/api/v1/realtime/channel":
-          return Response.json({ channelId: 4 });
-        default:
-          return new Response(null, { status: 404 });
-      }
-    });
-    vi.stubGlobal("fetch", fetchMock);
-    const { result, unmount } = renderHook(() => useDashboard("simulation"));
-    await waitFor(() =>
-      expect(FakePeer.instances[0]?.channel.send).toHaveBeenCalledWith("ready"),
-    );
-    await waitFor(() => expect(result.current.data).toEqual(fixture));
-    const latest = { ...fixture.latest!, observed_at: "2026-12-21T00:04:00Z" };
-    const fetchCount = fetchMock.mock.calls.length;
-    act(() =>
-      FakePeer.instances[0].channel.message(
-        JSON.stringify({ ...fixture, latest, history: [] }),
-      ),
-    );
-    expect(result.current.data?.latest).toEqual(latest);
-    expect(result.current.data?.history).toHaveLength(
-      fixture.history.length + 1,
-    );
-    expect(fetchMock).toHaveBeenCalledTimes(fetchCount);
-    unmount();
-  });
+  test.each([
+    ["roof-01", "measured"],
+    ["roof-01", "simulation"],
+    ["roof-02", "measured"],
+    ["roof-02", "simulation"],
+  ] as const)(
+    "dashboard displays pushed measurements only for %s / %s and keeps R2 history",
+    async (device_id, source) => {
+      vi.resetModules();
+      vi.stubEnv("NEXT_PUBLIC_DEVICE_ID", device_id);
+      const { useDashboard } = await import("../../lib/use-dashboard");
+      const selection = { device_id, source };
+      const data = {
+        ...fixture,
+        ...selection,
+        latest: { ...fixture.latest!, ...selection },
+        history: fixture.history.map((entry) => ({ ...entry, ...selection })),
+      };
+      const channelName = `readings-${source}-${device_id}`;
+      vi.stubGlobal("EventSource", undefined);
+      const fetchMock = mockSignaling(channelName, data);
+      const { result, unmount } = renderHook(() => useDashboard(source));
+      await waitFor(() =>
+        expect(FakePeer.instances[0]?.channel.send).toHaveBeenCalledWith(
+          "ready",
+        ),
+      );
+      const session = fetchMock.mock.calls.find(
+        ([url]) => url.pathname === "/api/v1/realtime/session",
+      )![1];
+      expect(session.method).toBe("POST");
+      expect(JSON.parse(String(session.body))).toEqual(selection);
+      expect(FakePeer.instances[0].createDataChannel).toHaveBeenCalledWith(
+        channelName,
+        { negotiated: true, id: 4 },
+      );
+      await waitFor(() => expect(result.current.data).toEqual(data));
+      const latest = { ...data.latest, observed_at: "2026-12-21T00:04:00Z" };
+      const fetchCount = fetchMock.mock.calls.length;
+      const push = (target: typeof selection) =>
+        act(() =>
+          FakePeer.instances[0].channel.message(
+            JSON.stringify({
+              ...data,
+              ...target,
+              latest: { ...latest, ...target },
+              history: [],
+            }),
+          ),
+        );
+      push({
+        device_id: device_id === "roof-01" ? "roof-02" : "roof-01",
+        source,
+      });
+      push({
+        device_id,
+        source: source === "measured" ? "simulation" : "measured",
+      });
+      expect(result.current.data).toEqual(data);
+      push(selection);
+      expect(result.current.data?.latest).toEqual(latest);
+      expect(result.current.data?.history).toHaveLength(
+        fixture.history.length + 1,
+      );
+      expect(fetchMock).toHaveBeenCalledTimes(fetchCount);
+      unmount();
+    },
+  );
   test("negotiates the subscriber, acknowledges readiness and receives samples", async () => {
-    vi.stubGlobal("RTCPeerConnection", FakePeer);
-    const fetchMock = vi.fn(async (url: URL) => {
-      switch (url.pathname) {
-        case "/api/v1/realtime/session":
-          return Response.json({
-            token: "token",
-            sessionDescription: { type: "offer", sdp: "offer" },
-          });
-        case "/api/v1/realtime/answer":
-          return Response.json({ ok: true });
-        case "/api/v1/realtime/channel":
-          return Response.json({ channelId: 4 });
-        default:
-          return new Response(null, { status: 404 });
-      }
-    });
-    vi.stubGlobal("fetch", fetchMock);
+    const fetchMock = mockSignaling();
     const controller = new AbortController();
     const ready = vi.fn();
     const lost = vi.fn();
@@ -114,6 +196,16 @@ describe("Realtime DataChannel", () => {
     controller.abort();
     await vi.waitFor(() => expect(peer.close).toHaveBeenCalledOnce());
     expect(lost).not.toHaveBeenCalled();
+  });
+
+  test.each(["", 42])("rejects an invalid channel name %s", async (name) => {
+    mockSignaling(name);
+    const controller = new AbortController();
+    const lost = vi.fn();
+    subscribeRealtime("measured", controller.signal, vi.fn(), lost, vi.fn());
+    await vi.waitFor(() => expect(lost).toHaveBeenCalledOnce());
+    expect(FakePeer.instances[0].createDataChannel).not.toHaveBeenCalled();
+    controller.abort();
   });
 
   test("falls back when the server does not offer Realtime", async () => {
@@ -156,5 +248,104 @@ describe("Realtime DataChannel", () => {
     expect(retry.stale).toBe(false);
     expect(retry.history.slice(-2)).toEqual([delayed, latest]);
     expect(retry.history).toHaveLength(fixture.history.length + 2);
+  });
+});
+
+describe("history subscriptions", () => {
+  const start = "2026-12-21";
+  const end = "2026-12-21";
+
+  test("cancels superseded queries and routes the same SSE stream to the selected period", async () => {
+    vi.stubGlobal("RTCPeerConnection", undefined);
+    vi.stubGlobal("EventSource", FakeEvents);
+    const initial = Promise.withResolvers<Response>();
+    const previous = Promise.withResolvers<Response>();
+    const fetchMock = vi
+      .fn<(url: URL, options: RequestInit) => Promise<Response>>()
+      .mockReturnValueOnce(initial.promise)
+      .mockReturnValueOnce(previous.promise)
+      .mockResolvedValueOnce(historyResponse())
+      .mockResolvedValueOnce(historyResponse(fixture.latest))
+      .mockImplementation(realtimeResponse);
+    vi.stubGlobal("fetch", fetchMock);
+    const { result, rerender, unmount } = renderHistory();
+    const stream = FakeEvents.instances[0];
+    rerender({ source: "simulation", start, end: "" });
+    rerender({ source: "simulation", start, end });
+    expect(FakeEvents.instances).toHaveLength(1);
+    expect(stream.close).not.toHaveBeenCalled();
+    expect(fetchMock.mock.calls[0][1].signal?.aborted).toBe(true);
+    expect(fetchMock.mock.calls[1][1].signal?.aborted).toBe(true);
+    await waitFor(() => expect(result.current.data?.history).toEqual([]));
+    await act(async () => {
+      initial.resolve(historyResponse(fixture.latest));
+      previous.resolve(new Response(null, { status: 503 }));
+    });
+    expect(result.current.error).toBe(false);
+    expect(result.current.data?.history).toEqual([]);
+    await act(async () => stream.refresh());
+    const [url, options] = fetchMock.mock.calls[3];
+    expect(url.searchParams.get("start")).toBe(start);
+    expect(url.searchParams.get("end")).toBe(end);
+    expect(result.current.data?.history).toEqual([fixture.latest]);
+
+    await act(async () => rerender({ source: "measured", start, end }));
+    expect(options.signal?.aborted).toBe(true);
+    expect(stream.close).toHaveBeenCalledOnce();
+    expect(FakeEvents.instances).toHaveLength(2);
+    unmount();
+    expect(FakeEvents.instances[1].close).toHaveBeenCalledOnce();
+  });
+
+  test("reuses one DataChannel across date changes and respects JST day boundaries", async () => {
+    vi.stubGlobal("RTCPeerConnection", FakePeer);
+    vi.stubGlobal("EventSource", FakeEvents);
+    const fetchMock = vi.fn(realtimeResponse);
+    vi.stubGlobal("fetch", fetchMock);
+    const { result, rerender, unmount } = renderHistory();
+    await waitFor(() =>
+      expect(FakePeer.instances[0]?.channel.send).toHaveBeenCalledWith("ready"),
+    );
+    const peer = FakePeer.instances[0];
+    await act(async () => rerender({ source: "simulation", start, end: "" }));
+    const pending = Promise.withResolvers<Response>();
+    fetchMock.mockReturnValueOnce(pending.promise);
+    rerender({ source: "simulation", start, end });
+    expect(FakeEvents.instances).toHaveLength(1);
+    expect(FakePeer.instances).toHaveLength(1);
+    expect(peer.close).not.toHaveBeenCalled();
+    expect(peer.createDataChannel).toHaveBeenCalledOnce();
+    expect(
+      fetchMock.mock.calls.filter(([url]) =>
+        url.pathname.startsWith("/api/v1/realtime/"),
+      ),
+    ).toHaveLength(3);
+
+    const push = (observed_at: string) => {
+      const latest = { ...fixture.latest!, observed_at };
+      act(() =>
+        peer.channel.message(
+          JSON.stringify({ ...fixture, latest, history: [] }),
+        ),
+      );
+      return latest;
+    };
+    push("2026-12-20T14:59:59Z");
+    const first = push("2026-12-20T15:00:00Z");
+    await act(async () => pending.resolve(historyResponse()));
+    const last = push("2026-12-21T14:59:59Z");
+    const latest = push("2026-12-21T15:00:00Z");
+    expect(result.current.data?.history).toEqual([first, last]);
+    expect(result.current.data?.latest).toEqual(latest);
+
+    await act(async () => rerender({ source: "measured", start, end }));
+    expect(peer.close).toHaveBeenCalledOnce();
+    const replacement = FakePeer.instances[1];
+    expect(replacement.createDataChannel).toHaveBeenCalledWith(
+      "readings-measured",
+      expect.anything(),
+    );
+    unmount();
+    await waitFor(() => expect(replacement.close).toHaveBeenCalledOnce());
   });
 });

@@ -593,6 +593,8 @@ test("3D gracefully falls back and retries unavailable WASM", async ({
   await publish(depthDashboard("simulation", 30));
   await expect(page.getByText(/積雪の描画を読み込めません/)).toBeVisible();
   await page.unroute("**/wasm/roof_snow.wasm");
+  await publish(depthDashboard("simulation", 30));
+  await expectSnowDepth(page, "70");
   await publish(depthDashboard("simulation", 25));
   await expectSnowDepth(page, "75");
   await page.addInitScript(() =>
