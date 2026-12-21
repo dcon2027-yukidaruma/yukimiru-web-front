@@ -95,9 +95,11 @@ test("keeps date and metric controls usable while waiting for the selected perio
   expect(requests[1].url.searchParams.get("end")).toBe("2026-12-20");
   expect(screen.getByRole("status").textContent).toContain("読み込んでいます");
   expectNoSummary();
+  expect(document.querySelector(".chart-visual .skeleton")).toBeTruthy();
   expect(screen.queryByRole("table")).toBeNull();
   await requests[1].reply(page(yesterday));
   expectCount(1);
+  expect(document.querySelector(".chart-visual .skeleton")).toBeNull();
   expect(screen.getByRole("table").textContent).toContain("2026/12/20");
   expect(screen.getByLabelText("グラフの項目")).toBe(metric);
   expect(metric.value).toBe("am2302:humidity_percent");
@@ -112,6 +114,7 @@ test("a failed period stays unknown even after a live update, a successful empty
   expect(screen.getByRole("alert").textContent).toContain("取得できません");
   expect(screen.queryByText(/前回取得/)).toBeNull();
   expectNoSummary();
+  expect(document.querySelector(".chart-visual .skeleton")).toBeNull();
   selectEnd(19);
   expect(screen.queryByRole("alert")).toBeNull();
   expectNoSummary();
@@ -163,7 +166,7 @@ test("live readings are buffered until the history response can be merged", asyn
   expectCount(2);
 });
 
-test("an incomplete first page shows records but no totals or false empty state", () => {
+test("an incomplete first page shows records and a chart skeleton until completion or error", () => {
   const history = Array.from({ length: 26 }, (_, index) => ({
     ...today,
     observed_at: new Date(Date.UTC(2026, 11, 21, 0, index)).toISOString(),
@@ -174,10 +177,17 @@ test("an incomplete first page shows records but no totals or false empty state"
   expect(screen.getByRole("table").textContent).toContain("2026/12/21");
   expect(screen.queryByRole("button", { name: "次へ" })).toBeNull();
   expectNoSummary();
+  expect(document.querySelector(".chart-visual .skeleton")).toBeTruthy();
+  rerender(<History data={{ ...data, history_pending: false }} />);
+  expectCount(26);
+  expect(screen.getByRole("img", { name: /計測値グラフ/ })).toBeTruthy();
+  expect(document.querySelector(".chart-visual .skeleton")).toBeNull();
+  rerender(<History data={data} />);
   fireEvent.change(screen.getByLabelText("状態"), {
     target: { value: "missing" },
   });
   rerender(<History data={data} error />);
   expect(screen.getByRole("status").textContent).toContain("取得できません");
   expectNoSummary();
+  expect(document.querySelector(".chart-visual .skeleton")).toBeNull();
 });
