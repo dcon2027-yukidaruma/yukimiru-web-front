@@ -38,6 +38,11 @@ test("renders a standalone settings page with source attribution and dashboard n
   expect(screen.getByRole("link", { name: "概要" }).getAttribute("href")).toBe(
     "/",
   );
+  const brand = screen.getByRole("link", { name: "ユキミル 概要" });
+  expect(
+    brand.querySelector("svg.brand-mark")?.getAttribute("aria-hidden"),
+  ).toBe("true");
+  expect(brand.textContent).toBe("ユキミル");
   expect(screen.getByRole("region", { name: "データの出典" }).id).toBe(
     "data-sources",
   );

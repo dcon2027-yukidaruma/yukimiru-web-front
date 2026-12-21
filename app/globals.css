@@ -166,10 +166,10 @@ p {
 }
 .brand-mark {
   color: var(--accent-ink);
-  font-size: 32px;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
   display: block;
-  line-height: 1;
-  font-family: system-ui, sans-serif;
 }
 .site-navigation {
   display: flex;
@@ -578,7 +578,8 @@ summary {
     font-size: 18px;
   }
   .brand-mark {
-    font-size: 28px;
+    width: 24px;
+    height: 24px;
   }
   .site-navigation {
     position: fixed;
