@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { emptyDashboard } from "../fixtures";
 import { seedReadings, worker } from "./worker";
+import { verifyDeployment } from "../../scripts/verify-deployment.mjs";
 
 const history = "**/api/v1/history?*";
 let origin: URL;
@@ -17,6 +18,17 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript(() =>
     localStorage.setItem("yukimiru-first-visit-tour-v1", "1"),
   );
+});
+
+test("Workers serves the built site directly with the expected asset headers", async () => {
+  await verifyDeployment({ origin: origin.href, attempts: 1 });
+  const index = await fetch(new URL("/", origin));
+  const etag = index.headers.get("etag");
+  expect(etag).toBeTruthy();
+  const cached = await fetch(new URL("/", origin), {
+    headers: { "If-None-Match": etag! },
+  });
+  expect(cached.status).toBe(304);
 });
 
 test("production history reads Go's R2 objects through the Worker across JST midnight", async ({

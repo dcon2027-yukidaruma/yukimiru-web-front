@@ -1,6 +1,6 @@
 # 本番配信
 
-フロントエンドはNext.jsの静的エクスポートをCloudflare R2に保存し、R2バインディングを持つWorkerを経由して配信します。R2バケットを直接公開する必要はありません。
+フロントエンドはNext.jsの静的エクスポートをWorkers Static Assetsとして配備します。通常の静的ファイルはWorkerの呼び出しやR2操作を消費せずに配信されます。APIと履歴はWorkerが処理します。
 
 計測データは別の非公開R2バケット`yukimiru-readings`にAPIサーバーが保存します。履歴ページの取得先はWorkerの`GET /api/v1/history`です。Workerの`READINGS`バインディングでR2のオブジェクトを直接読み出し、Realtime SFUとWebRTC DataChannelで受信した新しい計測結果を合成します。Realtime SFUのApp Secretと計測用R2トークンの設定は[APIの本番運用手順](https://github.com/dcon2027-yukidaruma/yukimiru-web-sv/blob/main/docs/production.md)を参照してください。
 
@@ -8,11 +8,13 @@
 
 履歴画面は新しい順に最大1,000件ずつ取得し、その範囲でグラフ・集計・状態絞り込み・25件単位のページ送りを処理します。「さらに古い記録を表示」を選ぶと、表示範囲で最も古い`observed_at`を`before`（RFC 3339）に指定します。Workerはマイクロ秒精度のR2キーを使い、その計測より前の記録を同じ期間内で取得します。
 
+初回はカーソルで履歴を取得し、以降は`POST /api/v1/history`に保持済みのオブジェクトキーとETagを送ります。R2の一覧を最大1,000件の範囲で比較し、追加・変更された本文だけを取得します。削除された記録や範囲外になった古い記録も画面から除かれます。差分が100件または4MiBを超える場合はカーソル取得に戻ります。
+
 ## CloudflareとGitHubの設定
 
 以下のリソースを用意します。
 
-- R2のプライベートバケット`yukimiru-web-front`
+- R2のプライベートバケット`yukimiru-web-front`（旧ページ向けのハッシュ付き資産のフォールバック）
 - Worker`yukimiru-web-front`とカスタムドメイン`yukimiru.iy0306.com`、`api.yukimiru.iy0306.com`（Wranglerによる配備時に設定します）
 - GitHub Actionsの`production`環境（`main`ブランチに限定）
 
@@ -22,7 +24,7 @@ GitHub Actionsの変数・環境シークレットには以下を設定します
 | --- | --- | --- |
 | `CLOUDFLARE_ACCOUNT_ID` | リポジトリ変数 | CloudflareのアカウントID |
 | `CLOUDFLARE_API_TOKEN` | productionシークレット | 対象Workerの編集とカスタムドメインの管理に必要な権限を持つAPIトークン |
-| `R2_ACCESS_KEY_ID` | productionシークレット | 対象バケットに限定したオブジェクト読み書き用R2トークンのアクセスキー |
+| `R2_ACCESS_KEY_ID` | productionシークレット | ハッシュ付き資産のフォールバック用R2トークンのアクセスキー |
 | `R2_SECRET_ACCESS_KEY` | productionシークレット | 同トークンのシークレットキー |
 | `NEXT_PUBLIC_DEVICE_ID` | リポジトリ変数 | 表示する機器ID（省略時は`roof-01`）。変更後は再ビルド・再配信が必要です。 |
 | `NEXT_PUBLIC_SENTRY_DSN` | リポジトリ変数 | Sentryのフロントエンド用公開DSN |
@@ -38,11 +40,11 @@ GitHub Actionsの変数・環境シークレットには以下を設定します
 
 ## 配信と復旧
 
-GitHub ActionsはCIがすべて成功した`main`のビルドだけを配信します。ハッシュ付きの静的資産はR2の`assets/_next/static/`、HTMLなどのリリース別ファイルは`releases/<コミットSHA>/`に保存します。アップロードが成功した後にWorkerを再配備し、`RELEASE`変数を更新します。以前のリリースが参照する静的資産は削除しません。
+GitHub ActionsはCIがすべて成功した`main`のビルドだけを配信します。`out/_next/static/`のハッシュ付き資産をR2の`assets/_next/static/`へ同期した後、`wrangler deploy`でWorkerと`out/`を一括配備します。通常の資産はStatic Assetsから直接配信し、現在の配備に存在しないハッシュ付き資産だけをR2から取得します。
 
 Workerの切り替えはCloudflareのエッジに順次反映されるため、直後はHTTP 200でも前のリリースのファイルが返ることがあります。`scripts/verify-deployment.mjs`は本番のHTML、画面遷移用データ、WASM、OGP画像を同じビルドの出力と比較し、全ファイルが一致するまで5秒間隔で最大12回検証します。失敗箇所のURL、HTTPステータス、CF-Ray、内容が異なる場合は両方のSHA-256をCIログに記録します。配信先が収束しない場合も検証は失敗します。
 
-直近の正常なWorkerデプロイに戻すには、Cloudflare Workersのデプロイ履歴から該当バージョンにロールバックします。R2にアップロードされた旧リリースのファイルが残っていることを確認してください。古いオブジェクトの保持期間は運用方針に合わせて決めます。
+直近の正常なWorkerデプロイに戻すには、Cloudflare Workersのデプロイ履歴から該当バージョンにロールバックします。Static AssetsとWorkerは同じバージョンで復元されます。移行前のバージョンに戻す場合に備え、既存のR2リリースファイルとハッシュ付き資産を保持します。
 
 ## テレメトリー
 

@@ -63,31 +63,22 @@ const worker = {
       path.includes("\\")
     )
       return new Response("Invalid path", { status: 400 });
-    const key =
-      path === "/settings" || path === "/history"
-        ? `${path.slice(1)}/index.html`
-        : path.endsWith("/")
-          ? `${path.slice(1)}index.html`
-          : path.slice(1);
-    const prefix = key.startsWith("_next/static/") ? "assets" : env.RELEASE;
-    const object = await env.ASSETS.get(`${prefix}/${key}`);
+    // Normal assets are served without invoking this script. Preserve the
+    // two previously supported slashless URLs and old content-hashed chunks.
+    if (path === "/settings" || path === "/history") {
+      url.pathname = path + "/";
+      return env.STATIC.fetch(new Request(url, request));
+    }
+    if (!path.startsWith("/_next/static/"))
+      return new Response("Not found", { status: 404 });
+    const object = await env.LEGACY_ASSETS.get(`assets${path}`);
     if (!object) return new Response("Not found", { status: 404 });
     const headers = new Headers();
     object.writeHttpMetadata(headers);
-    // Next's static App Router requests Flight payloads and prefetch segments
-    // as .txt objects. They must be served as text, not as the page HTML.
-    if (key.endsWith(".txt"))
-      headers.set("Content-Type", "text/plain; charset=utf-8");
-    if (key.endsWith(".html")) headers.set("X-Robots-Tag", "noindex");
     headers.set("ETag", object.httpEtag);
     headers.set("X-Content-Type-Options", "nosniff");
     headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
-    headers.set(
-      "Cache-Control",
-      key.startsWith("_next/static/")
-        ? "public, max-age=31536000, immutable"
-        : "no-cache",
-    );
+    headers.set("Cache-Control", "public, max-age=31536000, immutable");
     if (request.headers.get("If-None-Match") === object.httpEtag)
       return new Response(null, { status: 304, headers });
     return new Response(request.method === "HEAD" ? null : object.body, {

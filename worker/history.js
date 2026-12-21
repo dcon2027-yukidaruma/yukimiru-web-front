@@ -1,7 +1,8 @@
 import { historyRevision, windowSize } from "./history-revision.js";
+import { dateStart, reverseKey, observationKey } from "../lib/history-key.js";
+import { readKnownManifest } from "./history-delta.js";
 
 const pageSize = 100;
-const maxTimestamp = (1n << 63n) - 1n;
 const dayMilliseconds = 86_400_000;
 
 class HistoryFailure extends Error {
@@ -31,32 +32,6 @@ async function readSample(bucket, key, cached) {
       error instanceof SyntaxError ? "invalid_json" : "body_read_failed",
     );
   }
-}
-
-function dateStart(date) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return NaN;
-  const utc = Date.parse(`${date}T00:00:00Z`);
-  if (
-    !Number.isFinite(utc) ||
-    new Date(utc).toISOString().slice(0, 10) !== date
-  )
-    return NaN;
-  return utc - 9 * 60 * 60 * 1000;
-}
-
-function reverseKey(prefix, milliseconds, subMilliseconds = 0n) {
-  return `${prefix}${(maxTimestamp - BigInt(milliseconds) * 1000n - subMilliseconds).toString().padStart(20, "0")}.json`;
-}
-
-function observationKey(prefix, timestamp) {
-  const match =
-    /^(\d{4}-\d{2}-\d{2})T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.(\d{1,9}))?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/.exec(
-      timestamp,
-    );
-  if (!match || !Number.isFinite(dateStart(match[1]))) return null;
-  // R2 keys use UnixMicro. Date.parse alone would skip earlier samples in the same millisecond.
-  const micros = (match[2] ?? "").padEnd(6, "0").slice(3, 6);
-  return reverseKey(prefix, Date.parse(timestamp), BigInt(micros));
 }
 
 async function readSamples(bucket, objects, device, source, prefix) {
@@ -133,7 +108,19 @@ export async function serveHistory(request, url, bucket) {
     respond({ error }, 400, "request", "invalid_input");
   const unavailable = (stage, reason) =>
     respond({ error: "Readings storage is unavailable" }, 503, stage, reason);
-  if (request.method !== "GET")
+  if (request.method === "OPTIONS") {
+    return new Response(null, {
+      status: 204,
+      headers: {
+        ...headers,
+        "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+        "Access-Control-Allow-Headers": "Content-Type",
+        "Access-Control-Max-Age": "86400",
+      },
+    });
+  }
+  const delta = request.method === "POST";
+  if (request.method !== "GET" && !delta)
     return respond(
       { error: "Method not allowed" },
       405,
@@ -189,20 +176,28 @@ export async function serveHistory(request, url, bucket) {
       (olderBoundary && cursor > olderBoundary))
   )
     return invalid("Cursor outside observation period");
+  if (delta && (cursor || before)) return invalid("Invalid delta selection");
+  const knownManifest = delta ? await readKnownManifest(request) : null;
+  if (delta && !knownManifest) return invalid("Invalid history manifest");
   const list = (options) => readR2("list_failed", () => bucket.list(options));
   try {
     const known = !cursor ? url.searchParams.get("revision") : null;
     const page = await list({
       prefix,
-      limit: known !== null ? windowSize : olderBoundary ? limit + 1 : limit,
+      limit:
+        delta || known !== null
+          ? windowSize
+          : olderBoundary
+            ? limit + 1
+            : limit,
       ...(cursor || boundary ? { startAfter: cursor || boundary } : {}),
     });
     const eligible = page.objects.filter(
       ({ key }) => !olderBoundary || key <= olderBoundary,
     );
     const truncated = page.truncated && eligible.length === page.objects.length;
-    const revision =
-      known === null
+    const window =
+      known === null && !delta
         ? undefined
         : await historyRevision(
             list,
@@ -211,7 +206,71 @@ export async function serveHistory(request, url, bucket) {
             eligible,
             truncated,
           );
-    const unchanged = revision === known;
+    const revision = window?.revision;
+    const manifest =
+      delta || url.searchParams.get("manifest") === "1"
+        ? window?.objects.map(({ key, etag }) => [
+            key.slice(prefix.length),
+            etag ?? "",
+          ])
+        : undefined;
+    const readLatest = async () => {
+      const recent = await list({ prefix, limit: 1 });
+      const [latest = null] = await readSamples(
+        bucket,
+        recent.objects,
+        device,
+        source,
+        prefix,
+      );
+      return latest;
+    };
+    if (delta && window && knownManifest) {
+      const missing = window.objects.filter(
+        ({ key, etag }) =>
+          knownManifest.get(key.slice(prefix.length)) !== (etag ?? ""),
+      );
+      if (
+        !missing.length &&
+        knownManifest.size === manifest.length &&
+        revision === known
+      ) {
+        return respond(
+          { unchanged: true, latest: start || end ? await readLatest() : null },
+          200,
+          "response",
+          "ok",
+        );
+      }
+      // Bound the response and allow normal cursor pagination after a long disconnect.
+      if (
+        missing.length <= pageSize &&
+        missing.reduce((bytes, object) => bytes + object.size, 0) <=
+          4 * 1024 * 1024
+      ) {
+        const samples = await readSamples(
+          bucket,
+          missing,
+          device,
+          source,
+          prefix,
+        );
+        return respond(
+          {
+            delta: true,
+            manifest,
+            samples,
+            revision,
+            history_limited: window.truncated,
+            latest: start || end ? await readLatest() : null,
+          },
+          200,
+          "response",
+          "ok",
+        );
+      }
+    }
+    const unchanged = !delta && revision === known;
     const selected = [];
     let bytes = 0;
     for (const object of eligible.slice(0, limit)) {
@@ -226,17 +285,12 @@ export async function serveHistory(request, url, bucket) {
     const next = hasMore && selected.length ? selected.at(-1).key : null;
     let latest = cursor ? null : samples[0] || null;
     if (!cursor && (start || end || before)) {
-      const recent = await list({ prefix, limit: 1 });
-      [latest = null] = await readSamples(
-        bucket,
-        recent.objects,
-        device,
-        source,
-        prefix,
-      );
+      latest = await readLatest();
     }
     return respond(
-      unchanged ? { unchanged, latest } : { samples, next, latest, revision },
+      unchanged
+        ? { unchanged, latest }
+        : { samples, next, latest, revision, manifest },
       200,
       "response",
       "ok",

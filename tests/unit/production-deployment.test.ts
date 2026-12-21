@@ -61,13 +61,11 @@ test("publishes B and blocks both a late A and a retry of A before writing to R2
   const upload = deploy("upload", b, b);
   expect(upload.status).toBe(0);
   expect(upload.stdout).toContain(
-    `aws s3 sync out/ s3://yukimiru-web-front/releases/${b}/`,
+    "aws s3 sync out/_next/static/ s3://yukimiru-web-front/assets/_next/static/",
   );
   const release = deploy("switch", b, b);
   expect(release.status).toBe(0);
-  expect(release.stdout.trim()).toBe(
-    `npx wrangler deploy --var RELEASE:releases/${b}`,
-  );
+  expect(release.stdout.trim()).toBe("npx wrangler deploy");
 
   for (const attempt of [1, 2]) {
     const stale = deploy("upload", a, b, { attempt });

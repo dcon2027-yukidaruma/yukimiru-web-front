@@ -1,4 +1,6 @@
 import { isMeasurementStale, recordServerTime } from "./freshness";
+import { observationKey } from "./history-key.js";
+import { isHistoryManifest, type HistoryManifest } from "./history-manifest";
 
 export type Source = "measured" | "simulation";
 export type SensorState =
@@ -33,6 +35,7 @@ export type Dashboard = {
   history_limited?: boolean;
   history_pending?: boolean;
   history_revision?: string;
+  history_manifest?: HistoryManifest;
 };
 
 type Metric = {
@@ -427,6 +430,7 @@ async function fetchDashboardJson(
   parent: AbortSignal,
   label: "データ" | "履歴",
   allowLegacy = false,
+  init?: RequestInit,
 ): Promise<{ data: unknown; headers: Headers } | typeof legacyHistory> {
   parent.throwIfAborted();
   const timeout = new AbortController();
@@ -446,14 +450,18 @@ async function fetchDashboardJson(
     let response: Response;
     try {
       response = await Promise.race([
-        fetch(url, { signal, cache: "no-store" }),
+        fetch(url, { ...init, signal, cache: "no-store" }),
         aborted,
       ]);
     } catch (error) {
       if (allowLegacy && !signal.aborted) return legacyHistory;
       throw error;
     }
-    if (allowLegacy && response.status === 404) return legacyHistory;
+    if (
+      (allowLegacy && response.status === 404) ||
+      (init?.method === "POST" && [404, 405].includes(response.status))
+    )
+      return legacyHistory;
     if (!response.ok)
       throw new Error(`${label}を取得できません（${response.status}）。`);
     return {
@@ -495,8 +503,10 @@ export async function fetchHistoryDashboard(
   const invalidPeriod = start && end && start > end;
   const { previous, onFirstPage } = options;
   if (!invalidPeriod) {
-    if (!options.before)
+    if (!options.before) {
       url.searchParams.set("revision", previous?.history_revision ?? "");
+      url.searchParams.set("manifest", "1");
+    }
     if (start) url.searchParams.set("start", start);
     if (end) url.searchParams.set("end", end);
     if (options.before) url.searchParams.set("before", options.before);
@@ -507,6 +517,7 @@ export async function fetchHistoryDashboard(
   let serverTime: string | undefined;
   let next: string | null = null;
   let revision: string | undefined;
+  let manifest: HistoryManifest | undefined;
 
   function latestStatus() {
     return {
@@ -528,24 +539,49 @@ export async function fetchHistoryDashboard(
         !pending && !invalidPeriod && (next !== null || history.length > 1000),
       history_pending: pending,
       history_revision: pending ? undefined : revision,
+      history_manifest: pending ? undefined : manifest,
     };
   }
 
   const allowLegacy =
     !options.before && process.env.NEXT_PUBLIC_ENVIRONMENT !== "production";
+  // Only claim records actually present in the completed previous snapshot.
+  const previousSamples = new Map(
+    previous?.history.map((sample) => [
+      observationKey("", sample.observed_at),
+      sample,
+    ]),
+  );
+  const known = previous?.history_manifest?.filter(([key]) =>
+    previousSamples.has(key),
+  );
+  let useDelta = !!known && !options.before && !invalidPeriod;
   do {
     if (next) {
       url.searchParams.delete("revision");
+      url.searchParams.delete("manifest");
       url.searchParams.set("cursor", next);
     }
     const remaining = 1000 - history.length;
     if (remaining < 100) url.searchParams.set("limit", String(remaining));
-    const response = await fetchDashboardJson(
+    let response = await fetchDashboardJson(
       url,
       signal,
       "履歴",
       !next && allowLegacy,
+      useDelta
+        ? {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(known),
+          }
+        : undefined,
     );
+    if (useDelta && response === legacyHistory) {
+      // A rollback can temporarily restore the GET-only implementation.
+      response = await fetchDashboardJson(url, signal, "履歴", allowLegacy);
+    }
+    useDelta = false;
     if (response === legacyHistory) return fetchDashboard(source, signal, true);
     const page = response.data;
     if (
@@ -562,12 +598,52 @@ export async function fetchHistoryDashboard(
         undefined;
       recordServerTime(serverTime);
       if (typeof page.revision === "string") revision = page.revision;
+      if (isHistoryManifest(page.manifest)) manifest = page.manifest;
     }
     if (page.unchanged === true) {
       if (!first || invalidPeriod || !previous?.history_revision)
         throw new Error("履歴データの形式が正しくありません。");
       if (!start && !end && !options.before) latest = previous.latest;
       return { ...previous, ...latestStatus() };
+    }
+    if (page.delta === true) {
+      if (
+        !first ||
+        !previous ||
+        !known ||
+        !manifest ||
+        !revision ||
+        typeof page.history_limited !== "boolean" ||
+        !Array.isArray(page.samples) ||
+        !page.samples.every((sample) => isSample(sample, deviceId, source))
+      )
+        throw new Error("履歴データの形式が正しくありません。");
+      const samples = new Map(previousSamples);
+      for (const sample of page.samples as Sample[])
+        samples.set(observationKey("", sample.observed_at), sample);
+      const retained = new Map(known);
+      const changed = new Set(
+        (page.samples as Sample[]).map((sample) =>
+          observationKey("", sample.observed_at),
+        ),
+      );
+      for (const [key, etag] of manifest) {
+        const sample = samples.get(key);
+        if (!sample || (!changed.has(key) && retained.get(key) !== etag))
+          throw new Error("履歴データの形式が正しくありません。");
+        history.push(sample);
+      }
+      if (!start && !end) latest = history[0] ?? null;
+      const result = snapshot();
+      result.history_limited = page.history_limited;
+      if (
+        result.history.length === previous.history.length &&
+        result.history.every(
+          (sample, index) => sample === previous.history[index],
+        )
+      )
+        result.history = previous.history;
+      return result;
     }
     if (
       !Array.isArray(page.samples) ||

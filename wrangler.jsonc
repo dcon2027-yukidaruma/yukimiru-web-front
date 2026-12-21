@@ -12,8 +12,14 @@
     { "pattern": "yukimiru.iy0306.com", "custom_domain": true },
     { "pattern": "api.yukimiru.iy0306.com", "custom_domain": true },
   ],
+  "assets": {
+    "directory": "./out",
+    "binding": "STATIC",
+    "html_handling": "auto-trailing-slash",
+    "run_worker_first": ["/api/*", "/healthz", "/settings", "/history"],
+  },
   "r2_buckets": [
-    { "binding": "ASSETS", "bucket_name": "yukimiru-web-front" },
+    { "binding": "LEGACY_ASSETS", "bucket_name": "yukimiru-web-front" },
     { "binding": "READINGS", "bucket_name": "yukimiru-readings" },
   ],
 }
