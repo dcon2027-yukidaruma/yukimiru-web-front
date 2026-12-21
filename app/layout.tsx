@@ -7,6 +7,7 @@ import "@openameba/spindle-ui/Button/Button.css";
 import "@openameba/spindle-ui/Form/InputLabel.css";
 import "@openameba/spindle-ui/Form/TextField.css";
 import "@openameba/spindle-ui/NavigationTab/index.css";
+import "@openameba/spindle-ui/SegmentedControl/SegmentedControl.css";
 import "@openameba/spindle-ui/Table/Table.css";
 import "@openameba/spindle-ui/TextLink/TextLink.css";
 import "@openameba/spindle-ui/InlineNotification/InlineNotification.css";

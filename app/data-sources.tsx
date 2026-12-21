@@ -30,7 +30,7 @@ export function DataSources() {
         <div>
           <dt>除雪候補の目安</dt>
           <dd>
-            実測・デモとも実際の気象予報から日中の穏やかな時間帯を抽出します。荷重や現地の安全性は判定に含まれません。
+            実測・デモとも実際の気象予報から降雪後の日中の穏やかな時間帯を抽出します。荷重や現地の安全性は判定に含まれません。
             <a href="https://www.pref.niigata.lg.jp/site/chiikiseisaku/191025zikoboushi.html">
               新潟県の除雪作業時の注意事項
             </a>

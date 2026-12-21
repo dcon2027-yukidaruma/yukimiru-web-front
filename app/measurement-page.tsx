@@ -1,12 +1,6 @@
 "use client";
 
-import {
-  createContext,
-  useContext,
-  useState,
-  type ComponentType,
-  type ReactNode,
-} from "react";
+import { createContext, useContext, useState, type ReactNode } from "react";
 import { UnderlineTab } from "@openameba/spindle-ui/NavigationTab";
 import { InlineNotification } from "@openameba/spindle-ui";
 import type { Dashboard, Source } from "../lib/dashboard";
@@ -42,10 +36,10 @@ export function MeasurementSourceProvider({
 
 export function MeasurementPage({
   page,
-  Content,
+  renderContent,
 }: {
   page: "dashboard" | "history";
-  Content: ComponentType<{ source: Source }>;
+  renderContent: (source: Source) => ReactNode;
 }) {
   const selection = useContext(MeasurementSourceContext);
   if (!selection) throw new Error("MeasurementSourceProvider is required");
@@ -77,7 +71,7 @@ export function MeasurementPage({
           role="tabpanel"
           aria-labelledby={source}
         >
-          <Content source={source} />
+          {renderContent(source)}
         </div>
         <div
           id={`${source === "measured" ? "simulation" : "measured"}-tabpanel`}

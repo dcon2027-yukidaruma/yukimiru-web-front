@@ -112,8 +112,8 @@ test("links and browser history keep the current document during page changes", 
     page.getByRole("heading", { name: "降雪・除雪の見通し" }),
   ).toBeVisible();
   await expectCurrentDocument();
-  await page.getByRole("link", { name: "降雪・除雪の見通しの出典" }).click();
-  await expect(page).toHaveURL(/\/settings\/#data-sources$/);
+  await navigation.getByRole("link", { name: "設定", exact: true }).click();
+  await expect(page).toHaveURL(/\/settings\/$/);
   await expect(
     page.getByRole("region", { name: "データの出典" }),
   ).toBeVisible();
