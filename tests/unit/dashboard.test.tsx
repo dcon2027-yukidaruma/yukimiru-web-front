@@ -8,6 +8,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { DashboardPage } from "../../app/dashboard";
+import { MeasurementSourceProvider } from "../../app/measurement-page";
 import {
   fetchDashboard,
   formatTime,
@@ -48,6 +49,13 @@ const response = (value: unknown) =>
   new Response(JSON.stringify(value), {
     headers: { "Content-Type": "application/json" },
   });
+
+const renderDashboard = () =>
+  render(
+    <MeasurementSourceProvider>
+      <DashboardPage />
+    </MeasurementSourceProvider>,
+  );
 
 describe("payload and formatting", () => {
   test("validates selected mode and device, sample timestamps, values and state", () => {
@@ -179,7 +187,7 @@ describe("dashboard interactions", () => {
         ),
       ),
     );
-    render(<DashboardPage />);
+    renderDashboard();
     const sourceTabs = screen.getByRole("group", {
       name: "計測データの切り替え",
     });
@@ -205,7 +213,7 @@ describe("dashboard interactions", () => {
       new URL(FakeEventSource.instances[1].url).searchParams.get("source"),
     ).toBe("simulation");
   });
-  test("renders calibrated and raw values, history, candidate reasons, and mode switch", async () => {
+  test("renders calibrated and raw values, candidate reasons, and mode switch", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: URL) =>
@@ -216,20 +224,25 @@ describe("dashboard interactions", () => {
         ),
       ),
     );
-    render(<DashboardPage />);
+    renderDashboard();
     expect(await screen.findByText("降雪が少ない仮定です。")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /2026-12-22/ }));
     expect(screen.getByText("必要な情報がありません。")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /2026-12-21/ }));
     expect(screen.getByText("降雪が少ない仮定です。")).toBeTruthy();
-    fireEvent.click(screen.getByRole("link", { name: "計測値" }));
-    await vi.waitFor(() =>
-      expect(
-        screen
-          .getByRole("link", { name: "計測値" })
-          .getAttribute("aria-current"),
-      ).toBe("location"),
+    const navigation = within(
+      screen.getByRole("navigation", { name: "サイト内の移動" }),
     );
+    expect(navigation.getAllByRole("link")).toHaveLength(3);
+    expect(
+      navigation
+        .getByRole("link", { name: "概要" })
+        .getAttribute("aria-current"),
+    ).toBe("page");
+    expect(
+      navigation.getByRole("link", { name: "履歴" }).getAttribute("href"),
+    ).toMatch(/^\/history\/?$/);
+    expect(screen.queryByText(/選択日/)).toBeNull();
     expect(screen.getByText("仮定の条件です。")).toBeTruthy();
     expect(screen.queryByText("仮定の予報シナリオ（デモ）")).toBeNull();
     expect(screen.queryByRole("heading", { name: "データの出典" })).toBeNull();
@@ -238,15 +251,14 @@ describe("dashboard interactions", () => {
     expect(screen.getByText("CRC error")).toBeTruthy();
     expect(screen.getByText("-8,388,608")).toBeTruthy();
     expect(screen.queryByText("積雪深の算出は未校正")).toBeNull();
-    expect(screen.getByRole("img")).toBeTruthy();
-    fireEvent.click(screen.getByText("記録の一覧を見る（4件）"));
-    expect(within(screen.getByRole("table")).getByText("-40")).toBeTruthy();
-    expect(screen.getByRole("columnheader", { name: "計測日時" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "気温・湿度" })).toBeTruthy();
+    expect(
+      screen.queryByText(/AM2302|DS18B20|HC-SR04|HX711|SEN0598|ADS1115/),
+    ).toBeNull();
+    expect(screen.queryByRole("heading", { name: "計測の履歴" })).toBeNull();
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.queryByRole("img", { name: /計測値グラフ/ })).toBeNull();
     expect(screen.queryByText(/JST/)).toBeNull();
-    fireEvent.change(screen.getByLabelText("グラフの項目"), {
-      target: { value: "ds18b20:temperature_c" },
-    });
-    expect(screen.getByText("表示できる履歴がありません。")).toBeTruthy();
     expect(screen.queryByLabelText("テーマ")).toBeNull();
     fireEvent.click(screen.getByRole("tab", { name: "実測" }));
     expect(
@@ -265,7 +277,7 @@ describe("dashboard interactions", () => {
       .mockRejectedValueOnce(new Error("offline"))
       .mockResolvedValueOnce(response({ ...fixture, stale: true }));
     vi.stubGlobal("fetch", mock);
-    render(<DashboardPage />);
+    renderDashboard();
     await screen.findByText("降雪が少ない仮定です。");
     FakeEventSource.instances[0].refresh();
     expect(await screen.findByRole("alert")).toBeTruthy();
@@ -289,7 +301,7 @@ describe("dashboard interactions", () => {
           response({ ...fixture, candidates: [], history: [fixture.latest!] }),
         ),
     );
-    render(<DashboardPage />);
+    renderDashboard();
     expect(await screen.findByRole("alert")).toBeTruthy();
     FakeEventSource.instances[0].refresh();
     expect(await screen.findByText("候補日の情報がありません。")).toBeTruthy();
@@ -306,7 +318,7 @@ describe("dashboard interactions", () => {
       )
       .mockResolvedValueOnce(response({ ...fixture, stale: true }));
     vi.stubGlobal("fetch", mock);
-    const { unmount } = render(<DashboardPage />);
+    const { unmount } = renderDashboard();
     const stream = FakeEventSource.instances[0];
     stream.refresh("unrecognized");
     stream.refresh();
@@ -325,7 +337,7 @@ describe("dashboard interactions", () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     const mock = vi.fn(() => Promise.resolve(response(fixture)));
     vi.stubGlobal("fetch", mock);
-    render(<DashboardPage />);
+    renderDashboard();
     await screen.findByText("降雪が少ない仮定です。");
     const stream = FakeEventSource.instances[0];
     await act(async () => stream.refresh());
@@ -354,7 +366,7 @@ describe("dashboard interactions", () => {
       vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
       const mock = vi.fn(() => Promise.resolve(response(fixture)));
       vi.stubGlobal("fetch", mock);
-      render(<DashboardPage />);
+      renderDashboard();
       await screen.findByText("降雪が少ない仮定です。");
       await act(async () => vi.advanceTimersByTimeAsync(30_000));
       expect(mock).toHaveBeenCalledTimes(2);

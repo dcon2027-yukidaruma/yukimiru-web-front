@@ -11,6 +11,12 @@ const contentTypes = {
   ".txt": "text/plain; charset=utf-8",
   ".map": "application/json",
   ".wasm": "application/wasm",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".svg": "image/svg+xml",
+  ".ico": "image/x-icon",
 };
 createServer(async (request, response) => {
   try {
@@ -18,10 +24,10 @@ createServer(async (request, response) => {
       new URL(request.url, "http://localhost").pathname,
     );
     const page =
-      path === "/"
-        ? "/index.html"
-        : path === "/settings" || path === "/settings/"
-          ? "/settings.html"
+      path === "/settings" || path === "/history"
+        ? `${path}/index.html`
+        : path.endsWith("/")
+          ? `${path}index.html`
           : path;
     const file = resolve(root, `.${page}`);
     if (!file.startsWith(root + sep)) throw new Error("invalid path");

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { TextLink } from "@openameba/spindle-ui";
+import Link from "next/link";
 import { formatTime, formatValue } from "../lib/dashboard";
 import {
   fetchWeather,
@@ -64,13 +64,13 @@ export function WeatherForecast() {
               {formatTime(forecast.fetched_at)} 取得
             </time>
           )}
-          <TextLink
-            variant="subtle"
+          <Link
+            className="spui-TextLink spui-TextLink--subtle"
             href="/settings/#data-sources"
             aria-label="気象予報の出典"
           >
             出典
-          </TextLink>
+          </Link>
         </div>
       </div>
       {error || forecast?.status === "unavailable" ? (

@@ -9,16 +9,51 @@ import "@openameba/spindle-ui/Table/Table.css";
 import "@openameba/spindle-ui/TextLink/TextLink.css";
 import "@openameba/spindle-ui/InlineNotification/InlineNotification.css";
 import "./globals.css";
+import { MeasurementSourceProvider } from "./measurement-page";
 
 export const metadata: Metadata = {
   title: "ユキミル | 屋根雪モニター",
   description: "屋根雪の観測値と除雪候補日を確認できます。",
+  robots: { index: false },
+  metadataBase: new URL("https://yukimiru.iy0306.com"),
+  openGraph: {
+    title: "ユキミル | 屋根雪モニター",
+    description:
+      "屋根雪の計測データと積雪深（推定）、週間気象予報を確認できます。",
+    url: "/",
+    siteName: "ユキミル",
+    locale: "ja_JP",
+    type: "website",
+    images: [
+      {
+        url: "/social-card.png",
+        width: 1200,
+        height: 630,
+        alt: "ユキミルのロゴと雪が積もった家の3Dモデル",
+        type: "image/png",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "ユキミル | 屋根雪モニター",
+    description:
+      "屋根雪の計測データと積雪深（推定）、週間気象予報を確認できます。",
+    images: [
+      {
+        url: "/social-card.png",
+        alt: "ユキミルのロゴと雪が積もった家の3Dモデル",
+      },
+    ],
+  },
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="ja">
-      <body>{children}</body>
+      <body>
+        <MeasurementSourceProvider>{children}</MeasurementSourceProvider>
+      </body>
     </html>
   );
 }

@@ -1,0 +1,112 @@
+.history {
+  min-width: 0;
+}
+.range {
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.range span {
+  display: block;
+}
+.stale {
+  color: var(--warning-ink);
+  font-size: 14px;
+  margin-block: 12px;
+}
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: end;
+  margin-block: 12px 16px;
+}
+.filters label,
+.stateFilter {
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.metric {
+  flex: 1 1 220px;
+}
+.filters input[type="date"] {
+  width: 100%;
+  min-height: 44px;
+  max-width: 100%;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 6px 10px;
+}
+.summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  list-style: none;
+  padding: 0;
+  margin-block: 16px;
+}
+.summary li {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  color: var(--muted);
+  font-size: 13px;
+  min-width: 0;
+}
+.summary strong {
+  display: block;
+  color: var(--text);
+  font-size: clamp(17px, 2.2vw, 25px);
+  font-weight: normal;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.summary small {
+  font-size: 13px;
+  margin-inline-start: 5px;
+}
+.table {
+  width: 100%;
+  overflow-x: auto;
+}
+.table time {
+  font-variant-numeric: tabular-nums;
+}
+.error {
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 16px;
+  color: var(--muted);
+  font-size: 13px;
+}
+@media (max-width: 640px) {
+  .filters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: end;
+  }
+  .metric {
+    grid-column: 1 / -1;
+  }
+  .filters button {
+    justify-self: start;
+    grid-column: 1 / -1;
+  }
+  .summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .table time {
+    white-space: normal;
+  }
+}

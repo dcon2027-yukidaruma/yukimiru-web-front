@@ -1,0 +1,178 @@
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+import { History, HistoryPage } from "../../app/history/history-page";
+import { MeasurementSourceProvider } from "../../app/measurement-page";
+import type { Sample } from "../../lib/dashboard";
+import { formatHistoryTime, historyRecords } from "../../lib/history";
+import { emptyDashboard, fixture } from "../fixtures";
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+test("orders and validates records, preserving sensor failures and calibration status", () => {
+  const records = historyRecords(
+    fixture.history,
+    "am2302",
+    "temperature_c",
+    "",
+    "",
+  );
+  expect(records.map(({ value, state }) => [value, state])).toEqual([
+    [-40, "ok"],
+    [null, "read_error"],
+    [0, "ok"],
+    [80, "ok"],
+  ]);
+  const make = (
+    reading: Sample["readings"]["am2302"] | undefined,
+    date = fixture.latest!.observed_at,
+  ): Sample => ({
+    ...fixture.latest!,
+    observed_at: date,
+    readings: reading ? { am2302: reading } : {},
+  });
+  const mixed = [
+    make(undefined),
+    make({ status: "missing" }),
+    make({ status: "disconnected", error: "配線なし" }),
+    make({ status: "not_connected" }),
+    make({ status: "miswired", error: "配線エラー" }),
+    make({ status: "ok", values: { temperature_c: 100 } }),
+    make({ status: "uncalibrated", values: { temperature_c: 21 } }),
+    make(
+      { status: "ok", values: { temperature_c: 0 } },
+      "2026-12-20T14:59:59Z",
+    ),
+    make(
+      { status: "ok", values: { temperature_c: 1 } },
+      "2026-12-20T15:00:00Z",
+    ),
+  ];
+  expect(
+    historyRecords(
+      mixed,
+      "am2302",
+      "temperature_c",
+      "2026-12-21",
+      "2026-12-21",
+    ).map((record) => record.state),
+  ).toEqual([
+    "ok",
+    "missing",
+    "missing",
+    "not_connected",
+    "not_connected",
+    "read_error",
+    "missing",
+    "uncalibrated",
+  ]);
+  expect(
+    historyRecords(mixed, "am2302", "temperature_c", "", "2026-12-20"),
+  ).toHaveLength(1);
+  expect(
+    historyRecords(fixture.history, "hx711_10kg", "counts", "", "")[0].state,
+  ).toBe("uncalibrated");
+  expect(
+    historyRecords(fixture.history, "ds18b20", "temperature_c", "", "")[0]
+      .error,
+  ).toBe("CRC error");
+  expect(formatHistoryTime("2026-12-21T00:00:01Z")).toBe("2026/12/21 09:00:01");
+});
+
+test("renders chart and newest records with gap, date, status and metric filters", () => {
+  const { container } = render(<History data={fixture} />);
+  expect(screen.getByText(/取得済み 4件/)).toBeTruthy();
+  expect(screen.getByRole("img", { name: /計測値グラフ/ })).toBeTruthy();
+  expect(container.querySelectorAll(".plot-line")).toHaveLength(1);
+  const table = within(screen.getByRole("table"));
+  expect(table.getAllByRole("row")).toHaveLength(5);
+  expect(table.getAllByRole("row")[1].textContent).toContain("09:03:00");
+  fireEvent.change(screen.getByLabelText("状態"), {
+    target: { value: "read_error" },
+  });
+  expect(table.getAllByRole("row")).toHaveLength(2);
+  expect(table.getByText("取得エラー")).toBeTruthy();
+  expect(table.getByText("―")).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("グラフの項目"), {
+    target: { value: "ds18b20:temperature_c" },
+  });
+  expect(screen.getByText("表示できる履歴がありません。")).toBeTruthy();
+  expect(table.getAllByText("CRC error")).toHaveLength(3);
+  fireEvent.change(screen.getByLabelText("状態"), { target: { value: "all" } });
+  fireEvent.change(screen.getByLabelText("グラフの項目"), {
+    target: { value: "am2302:humidity_percent" },
+  });
+  expect(container.querySelector(".chart-axis.flat")).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("開始日"), {
+    target: { value: "2026-12-22" },
+  });
+  fireEvent.change(screen.getByLabelText("終了日"), {
+    target: { value: "2026-12-21" },
+  });
+  expect(screen.getByRole("alert").textContent).toContain("開始日");
+  expect(screen.getByText("該当する記録がありません。")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "期間を解除" }));
+  expect((screen.getByLabelText("開始日") as HTMLInputElement).value).toBe("");
+  expect(container.querySelectorAll(".plot-dot")).toHaveLength(3);
+});
+
+test("paginates newest first and resets filters", () => {
+  const samples = Array.from({ length: 30 }, (_, index) => ({
+    ...fixture.latest!,
+    observed_at: new Date(Date.UTC(2026, 11, 21, 0, index)).toISOString(),
+  }));
+  const { rerender } = render(
+    <History data={{ ...fixture, history: samples }} />,
+  );
+  const table = within(screen.getByRole("table"));
+  expect(table.getAllByRole("row")).toHaveLength(26);
+  expect(table.getAllByRole("row")[1].textContent).toContain("09:29:00");
+  fireEvent.click(screen.getByRole("button", { name: "次へ" }));
+  expect(table.getAllByRole("row")).toHaveLength(6);
+  expect(screen.getByText("26–30 / 30件")).toBeTruthy();
+  expect(
+    (screen.getByRole("button", { name: "次へ" }) as HTMLButtonElement)
+      .disabled,
+  ).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "前へ" }));
+  expect(table.getAllByRole("row")).toHaveLength(26);
+  expect(
+    (screen.getByRole("button", { name: "前へ" }) as HTMLButtonElement)
+      .disabled,
+  ).toBe(true);
+  rerender(<History data={emptyDashboard("measured")} />);
+  expect(screen.getByText(/取得済み 0件/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "次へ" })).toBeNull();
+});
+
+test("dedicated history page loads through shared measurement source", async () => {
+  vi.stubEnv("NEXT_PUBLIC_ENVIRONMENT", "test");
+  vi.stubGlobal("EventSource", undefined);
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(
+      async () => new Response(JSON.stringify({ ...fixture, stale: true })),
+    ),
+  );
+  render(
+    <MeasurementSourceProvider>
+      <HistoryPage />
+    </MeasurementSourceProvider>,
+  );
+  expect(
+    screen.getByRole("heading", { level: 1, name: "計測の履歴" }),
+  ).toBeTruthy();
+  expect(await screen.findByText(/取得済み 4件/)).toBeTruthy();
+  expect(
+    screen.getByText("最新データの取得状況を確認してください。"),
+  ).toBeTruthy();
+});
