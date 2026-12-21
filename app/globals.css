@@ -755,20 +755,22 @@ summary {
   cursor: grabbing;
 }
 .roof-camera-controls {
-  position: relative;
+  position: absolute;
+  inset-inline: 8px;
+  bottom: 12px;
+  display: grid;
+  justify-items: center;
+  pointer-events: none;
+  z-index: 4;
 }
 .roof-camera-toolbar {
-  position: absolute;
-  bottom: calc(100% + 12px);
-  left: 50%;
-  transform: translateX(-50%);
   display: flex;
   gap: 2px;
   padding: 3px;
   border: 1px solid var(--line);
   border-radius: 6px;
   background: var(--surface);
-  z-index: 4;
+  pointer-events: auto;
 }
 .roof-camera-controls button {
   background: transparent;
@@ -800,13 +802,18 @@ summary {
   transform: rotate(180deg);
 }
 .roof-camera-rotations {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  width: min(100%, 400px);
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 96px));
-  justify-content: center;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 4px;
   padding: 4px;
-  border-top: 1px solid var(--line);
+  border: 1px solid var(--line);
+  border-radius: 6px;
   background: var(--surface);
+  box-shadow: 0 4px 12px light-dark(#0002, #0006);
+  pointer-events: auto;
 }
 .roof-camera-rotations button {
   color: var(--accent-ink);
@@ -950,8 +957,8 @@ summary {
   .roof-viewport {
     height: clamp(290px, 76vw, 370px);
   }
-  .roof-camera-toolbar {
-    bottom: calc(100% + 8px);
+  .roof-camera-controls {
+    bottom: 8px;
   }
   .roof-camera-controls button {
     min-height: 44px;
