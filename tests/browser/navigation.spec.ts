@@ -108,9 +108,11 @@ test("links and browser history keep the current document during page changes", 
 
   await page.getByRole("link", { name: "ユキミル 概要" }).click();
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByRole("heading", { name: "気象情報" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "降雪・除雪の見通し" }),
+  ).toBeVisible();
   await expectCurrentDocument();
-  await page.getByRole("link", { name: "気象予報の出典" }).click();
+  await page.getByRole("link", { name: "降雪・除雪の見通しの出典" }).click();
   await expect(page).toHaveURL(/\/settings\/#data-sources$/);
   await expect(
     page.getByRole("region", { name: "データの出典" }),

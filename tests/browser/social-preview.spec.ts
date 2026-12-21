@@ -12,7 +12,7 @@ test("static pages expose a share preview with a 1200x630 social card", async ({
       '<meta property="og:title" content="ユキミル | 屋根雪モニター"',
     );
     expect(html).toContain(
-      '<meta property="og:description" content="屋根雪の計測データと積雪深（推定）、週間気象予報を確認できます。"',
+      '<meta property="og:description" content="屋根雪の計測データと積雪深（推定）、降雪・除雪の見通しを確認できます。"',
     );
     expect(html).toContain(
       '<meta property="og:url" content="https://yukimiru.iy0306.com/"',

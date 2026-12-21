@@ -31,67 +31,54 @@ test("shows a real forecast separately from the selected sensor source on mobile
     expect(new URL(route.request().url()).search).toBe("");
     return route.fulfill({ json: weatherFixture });
   });
+  await page.clock.setFixedTime(new Date(weatherFixture.fetched_at!));
   await page.goto("/");
-  const region = page.getByRole("region", { name: "気象情報" });
+  const region = page.getByRole("region", { name: "降雪・除雪の見通し" });
   await expect(region).toBeVisible();
   await expect(region.getByText("新潟県長岡市周辺")).toBeVisible();
   const days = region
-    .getByRole("list", { name: /日別の気象予報/ })
+    .getByRole("list", { name: "日別の降雪と除雪候補" })
     .getByRole("listitem");
-  const hours = region.getByRole("list", { name: /時間別の気象予報/ });
-  await expect(hours.getByRole("listitem")).toHaveCount(24);
-  await expect(hours.getByRole("listitem").first()).toContainText(
-    "09:00〜10:00",
+  const hours = region.getByRole("list", { name: "3時間ごとの予想降雪量" });
+  await expect(hours.getByRole("listitem")).toHaveCount(8);
+  await expect(hours.getByRole("listitem").first()).toHaveAttribute(
+    "aria-label",
+    "12/21 09:00〜12:00 3.6 cm",
   );
-  await expect(hours.getByRole("listitem").first()).toContainText("1.2 cm");
+  await expect(region.getByText("12/21 09:00〜12:00")).toBeVisible();
+  await expect(region.getByText("12/21 12:00〜15:00")).toBeVisible();
+  await expect(region.getByText(/瞬間風速 最大 3.6/)).toBeVisible();
   await expect(
-    region.getByRole("heading", { name: "現在の気象状況" }),
-  ).toBeVisible();
+    region.getByRole("heading", { name: "週間気象予報" }),
+  ).toHaveCount(0);
   await expect(days).toHaveCount(7);
-  await expect(days.nth(0)).toContainText("強い雪");
   await expect(days.nth(0)).toContainText("32.4 cm");
-  await expect(days.nth(0)).toContainText("-8℃");
+  await expect(days.nth(0)).toContainText("候補あり");
   await expect(days.nth(1)).toContainText("0 cm");
-  await expect(days.nth(2)).toContainText("天気不明");
+  await expect(days.nth(1)).toContainText("09〜15時");
   await expect(days.nth(2)).toContainText("― cm");
+  await expect(days.nth(2)).toContainText("不明");
+  await expect(days.nth(3)).toContainText("11〜14時");
   await expect(region.getByText(/9:00 取得/)).toBeVisible();
   await expect(region.getByText(/JST|Open-Meteo/)).toHaveCount(0);
   await expect(
-    region.getByRole("link", { name: "気象予報の出典" }),
+    region.getByRole("link", { name: "降雪・除雪の見通しの出典" }),
   ).toHaveAttribute("href", "/settings/#data-sources");
   await page.setViewportSize({ width: 375, height: 812 });
-  const shelf = region.getByRole("list", { name: /日別の気象予報/ });
   expect(
     await hours.evaluate(
-      (element) => element.scrollWidth > element.clientWidth,
-    ),
-  ).toBeTruthy();
-  await hours.focus();
-  await expect(hours).toBeFocused();
-  await hours.evaluate((element) => {
-    element.scrollLeft = element.scrollWidth;
-  });
-  await expect(hours.getByRole("listitem").last()).toBeInViewport();
-  expect(
-    await shelf.evaluate(
-      (element) => element.scrollWidth > element.clientWidth,
+      (element) => element.scrollWidth <= element.clientWidth,
     ),
   ).toBeTruthy();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     375,
   );
-  await shelf.focus();
-  await expect(shelf).toBeFocused();
-  await shelf.evaluate((element) => {
-    element.scrollLeft = element.scrollWidth;
-  });
-  await expect(days.last()).toBeInViewport();
+  await page.getByText("候補の条件", { exact: true }).click();
+  await expect(region.getByText(/降水確率20%以下/)).toBeVisible();
   await page.getByRole("tab", { name: "実測" }).click();
-  await expect(
-    region.getByRole("list", { name: /日別の気象予報/ }).getByRole("listitem"),
-  ).toHaveCount(7);
-  await expect(region.getByText("新潟県長岡市周辺")).toBeVisible();
-  await region.getByRole("link", { name: "気象予報の出典" }).click();
+  await expect(days).toHaveCount(7);
+  await expect(region.getByText("12/21 12:00〜15:00")).toBeVisible();
+  await region.getByRole("link", { name: "降雪・除雪の見通しの出典" }).click();
   await expect(page).toHaveURL(/\/settings\/#data-sources$/);
   const dataSources = page.getByRole("region", { name: "データの出典" });
   await expect(
@@ -105,7 +92,7 @@ test("shows a real forecast separately from the selected sensor source on mobile
 test("marks stale and unavailable forecasts, retries automatically, and updates a fresh forecast", async ({
   page,
 }) => {
-  await page.clock.install();
+  await page.clock.install({ time: new Date(weatherFixture.fetched_at!) });
   let value: unknown = { ...weatherFixture, status: "stale" };
   let fail = false;
   let requests = 0;
@@ -114,18 +101,20 @@ test("marks stale and unavailable forecasts, retries automatically, and updates 
     return fail ? route.abort() : route.fulfill({ json: value });
   });
   await page.goto("/");
-  const region = page.getByRole("region", { name: "気象情報" });
+  const region = page.getByRole("region", { name: "降雪・除雪の見通し" });
   await expect(region.getByText("前回取得した予報")).toBeVisible();
   await expect(
-    region.getByRole("heading", { name: "前回の気象状況" }),
+    region.getByText("最新の予報が取得できるまで候補を表示できません。"),
   ).toBeVisible();
   await expect(
-    region.getByRole("list", { name: /日別の気象予報/ }).getByRole("listitem"),
+    region
+      .getByRole("list", { name: "日別の降雪と除雪候補" })
+      .getByRole("listitem"),
   ).toHaveCount(7);
   value = unavailableWeather;
   await page.clock.fastForward(61_000);
   await expect(
-    region.getByText(/気象予報を取得できませんでした/),
+    region.getByText(/降雪予測・除雪候補を取得できませんでした/),
   ).toBeVisible();
   await expect(region.getByRole("listitem")).toHaveCount(0);
   fail = true;
@@ -138,7 +127,9 @@ test("marks stale and unavailable forecasts, retries automatically, and updates 
   value = weatherFixture;
   await page.clock.fastForward(61_000);
   await expect(
-    region.getByRole("list", { name: /日別の気象予報/ }).getByRole("listitem"),
+    region
+      .getByRole("list", { name: "日別の降雪と除雪候補" })
+      .getByRole("listitem"),
   ).toHaveCount(7);
   await expect(region.getByText("前回取得した予報")).toHaveCount(0);
   const before = requests;
@@ -154,8 +145,60 @@ test("marks stale and unavailable forecasts, retries automatically, and updates 
   await page.clock.fastForward(101_000);
   await expect(
     region
-      .getByRole("list", { name: /日別の気象予報/ })
+      .getByRole("list", { name: "日別の降雪と除雪候補" })
       .getByRole("listitem")
       .first(),
   ).toContainText("60 cm");
+});
+
+test("distinguishes a day-only candidate, no snowfall and wind-limited or unknown conditions", async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date(weatherFixture.fetched_at!));
+  let value: unknown = { ...weatherFixture, hours: [], later_hours: [] };
+  await page.route(weatherRoute, (route) => route.fulfill({ json: value }));
+  await page.goto("/");
+  const region = page.getByRole("region", { name: "降雪・除雪の見通し" });
+  await expect(
+    region.getByText("時間別の降雪予測を取得できませんでした。"),
+  ).toBeVisible();
+  await expect(region.getByText("日別の候補")).toBeVisible();
+  await expect(region.getByText("時間帯はまだ判定できません。")).toBeVisible();
+
+  const windy = {
+    ...weatherFixture,
+    hours: weatherFixture.hours!.map((hour) => ({
+      ...hour,
+      snowfall_cm: 0,
+      weather_code: 3,
+      wind_gust_m_s: 15,
+    })),
+    later_hours: [],
+    days: weatherFixture.days.map((day) => ({
+      ...day,
+      snowfall_cm: 0,
+      weather_code: 3,
+      wind_gust_max_m_s: 15,
+    })),
+  };
+  value = windy;
+  await page.reload();
+  await expect(region.getByText("予報範囲に降雪なし")).toBeVisible();
+  await expect(
+    region.getByText("今の予報から条件に合う候補は見つかりません。"),
+  ).toBeVisible();
+
+  value = {
+    ...windy,
+    hours: [{ ...windy.hours[0], snowfall_cm: null }, ...windy.hours.slice(1)],
+  };
+  await page.reload();
+  await expect(region.getByText("一部欠測・不明")).toBeVisible();
+  await expect(region.getByText(/一部の時間帯が欠測しています/)).toBeVisible();
+  await expect(
+    region
+      .getByRole("list", { name: "3時間ごとの予想降雪量" })
+      .getByRole("listitem")
+      .first(),
+  ).toHaveAttribute("aria-label", "12/21 09:00〜12:00 ― cm");
 });

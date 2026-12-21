@@ -1,35 +1,41 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Icon } from "@openameba/spindle-ui";
 import Link from "next/link";
 import { formatTime, formatValue } from "../lib/dashboard";
 import {
   fetchWeather,
   formatForecastDate,
-  formatForecastHour,
-  weatherForCode,
-  type WeatherCurrent,
-  type WeatherHour,
+  formatForecastPeriod,
+  removalConditions,
+  snowOutlook,
+  type SnowPeriod,
   type WeatherForecast as Forecast,
 } from "../lib/weather";
-import styles from "./weather-forecast.module.css";
 import { LoadingStatus, Skeleton } from "./skeleton";
+import styles from "./weather-forecast.module.css";
 
 const refreshMilliseconds = 30 * 60_000;
 const retryMilliseconds = 60_000;
 
-export function WeatherForecast() {
+type Outlook = ReturnType<typeof snowOutlook>;
+
+export function SnowOutlook() {
   const [forecast, setForecast] = useState<Forecast | null>(null);
+  const [now, setNow] = useState(0);
   const [error, setError] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
     let timeout: number | undefined;
+    const clock = window.setInterval(() => setNow(Date.now()), 60_000);
 
     async function load() {
       let next = retryMilliseconds;
       try {
         const result = await fetchWeather(controller.signal);
         if (!controller.signal.aborted) {
+          setNow(Date.now());
           setForecast(result);
           setError(false);
           if (result.status === "fresh") next = refreshMilliseconds;
@@ -47,14 +53,17 @@ export function WeatherForecast() {
     return () => {
       controller.abort();
       window.clearTimeout(timeout);
+      window.clearInterval(clock);
     };
   }, []);
 
+  const outlook = forecast ? snowOutlook(forecast, now) : null;
+
   return (
-    <section className="section" aria-labelledby="weather-heading">
+    <section className="section" aria-labelledby="snow-outlook-heading">
       <div className="section-heading">
         <div>
-          <h2 id="weather-heading">気象情報</h2>
+          <h2 id="snow-outlook-heading">降雪・除雪の見通し</h2>
           <p>{forecast?.location ?? "新潟県長岡市周辺"}</p>
         </div>
         <div className={styles.meta}>
@@ -71,7 +80,7 @@ export function WeatherForecast() {
           <Link
             className="spui-TextLink spui-TextLink--subtle"
             href="/settings/#data-sources"
-            aria-label="気象予報の出典"
+            aria-label="降雪・除雪の見通しの出典"
           >
             出典
           </Link>
@@ -79,285 +88,314 @@ export function WeatherForecast() {
       </div>
       {error || forecast?.status === "unavailable" ? (
         <p className="empty" role="status">
-          気象予報を取得できませんでした。自動で再試行します。
+          降雪予測・除雪候補を取得できませんでした。自動で再試行します。
         </p>
-      ) : forecast ? (
+      ) : outlook && forecast ? (
         <>
-          <div className={styles.subsection}>
-            <h3>
-              {forecast.status === "stale"
-                ? "前回の気象状況"
-                : "現在の気象状況"}
-            </h3>
-            {forecast.current ? (
-              <CurrentWeather current={forecast.current} />
-            ) : (
-              <p className="empty">周辺の気象状況を取得できませんでした。</p>
-            )}
+          <div className={styles.overview}>
+            <Snowfall outlook={outlook} />
+            <RemovalCandidates
+              outlook={outlook}
+              stale={forecast.status === "stale"}
+            />
           </div>
-          <div className={styles.subsection}>
-            <h3>24時間予報</h3>
-            {forecast.hours?.length ? (
-              <HourlyWeather hours={forecast.hours} />
-            ) : (
-              <p className="empty">時間別の予報を取得できませんでした。</p>
-            )}
-          </div>
-          <div className={styles.subsection}>
-            <h3>週間気象予報</h3>
-            <ul
-              className={styles.days}
-              aria-label="日別の気象予報（横にスクロールできます）"
-              tabIndex={0}
-            >
-              {forecast.days.map((day) => {
-                const weather = weatherForCode(day.weather_code);
-                return (
-                  <li key={day.date} className={styles.day}>
-                    <time dateTime={day.date}>
-                      {formatForecastDate(day.date)}
-                    </time>
-                    <span className={styles.icon} aria-hidden="true">
-                      {weather.icon}
-                    </span>
-                    <p className={styles.condition}>{weather.label}</p>
-                    <dl className={styles.temperatures}>
-                      <div>
-                        <dt>最高</dt>
-                        <dd className={styles.high}>
-                          {formatValue(day.temperature_max_c)}
-                          <span>℃</span>
-                        </dd>
-                      </div>
-                      <div>
-                        <dt>最低</dt>
-                        <dd className={styles.low}>
-                          {formatValue(day.temperature_min_c)}
-                          <span>℃</span>
-                        </dd>
-                      </div>
-                    </dl>
-                    <dl className={styles.metrics}>
-                      <div>
-                        <dt>予想降雪量</dt>
-                        <dd>
-                          {formatValue(day.snowfall_cm)} <span>cm</span>
-                        </dd>
-                      </div>
-                      <div>
-                        <dt>降水確率最大</dt>
-                        <dd>
-                          {formatValue(day.precipitation_probability_percent)}{" "}
-                          <span>%</span>
-                        </dd>
-                      </div>
-                      <div>
-                        <dt>最大瞬間風速</dt>
-                        <dd>
-                          {formatValue(day.wind_gust_max_m_s)} <span>m/s</span>
-                        </dd>
-                      </div>
-                    </dl>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
+          <DailyOutlook outlook={outlook} />
         </>
       ) : (
-        <WeatherForecastSkeleton />
+        <OutlookSkeleton />
       )}
+      <p className="safety-notice">
+        <Icon.CautionFill aria-hidden="true" focusable="false" />
+        <span>
+          <strong>
+            候補は気象条件の目安です。安全性を保証するものではありません。
+          </strong>{" "}
+          除雪の必要性は荷重の校正前は判定できません。雪下ろしの際は現地の状況を確認し、2人以上で作業し、命綱とヘルメットを使用してください。
+        </span>
+      </p>
     </section>
   );
 }
 
-function WeatherForecastSkeleton() {
+function amount(value: number | null) {
+  return value !== null && value > 0 && value < 0.1
+    ? "<0.1"
+    : formatValue(value);
+}
+
+function PeriodLabel({
+  period,
+}: {
+  period: Pick<SnowPeriod, "start" | "end">;
+}) {
+  const { date, range } = formatForecastPeriod(period.start, period.end);
   return (
-    <>
-      <LoadingStatus>気象予報を読み込んでいます…</LoadingStatus>
-      <div className={styles.subsection} aria-hidden="true">
-        <h3>現在の気象状況</h3>
-        <div className={styles.current}>
-          <div className={styles.currentMain}>
-            <Skeleton width={44} height={44} />
+    <time dateTime={new Date(period.start).toISOString()}>
+      {date} {range}
+    </time>
+  );
+}
+
+function Snowfall({ outlook }: { outlook: Outlook }) {
+  const { total, periods, nextSnow, incomplete, snowUncertain } = outlook;
+  const maximum = Math.max(1, ...periods.map((period) => period.snowfall ?? 0));
+  return (
+    <div className={styles.snowfall}>
+      <h3>これからの降雪</h3>
+      {total ? (
+        <>
+          <div className={styles.snowSummary}>
             <div>
-              <p className={styles.currentCondition}>
-                <Skeleton width={56} height={14} />
+              <p className={styles.label}>
+                {total.end - total.start === 24 * 3_600_000
+                  ? "24時間の予想降雪量"
+                  : "表示期間の予想降雪量"}
               </p>
-              <p className={styles.currentTemperature}>
-                <Skeleton width={84} height={30} />
+              <p className={styles.total}>
+                {amount(total.snowfall)} <span>cm</span>
+              </p>
+              <p className={styles.caption}>
+                <PeriodLabel period={total} />
               </p>
             </div>
-          </div>
-          <dl className={styles.currentMetrics}>
-            {[0, 1].map((metric) => (
-              <div key={metric}>
-                <dt>
-                  <Skeleton width={56} height={12} />
-                </dt>
-                <dd>
-                  <Skeleton width={72} height={20} />
-                </dd>
-              </div>
-            ))}
-          </dl>
-          <p className={styles.currentNote}>
-            <Skeleton width={160} height={12} />
-          </p>
-        </div>
-      </div>
-      <div className={styles.subsection} aria-hidden="true">
-        <h3>24時間予報</h3>
-        <ForecastCardsSkeleton hourly />
-      </div>
-      <div className={styles.subsection} aria-hidden="true">
-        <h3>週間気象予報</h3>
-        <ForecastCardsSkeleton hourly={false} />
-      </div>
-    </>
-  );
-}
-
-function ForecastCardsSkeleton({ hourly }: { hourly: boolean }) {
-  return (
-    <ul
-      className={`${styles.days} ${hourly ? styles.hours : ""}`}
-      aria-hidden="true"
-    >
-      {Array.from({ length: hourly ? 24 : 7 }, (_, index) => (
-        <li key={index} className={styles.day}>
-          {hourly && (
-            <div className={styles.hourDate}>
-              <Skeleton width={40} height={12} />
+            <div className={styles.nextSnow}>
+              <p className={styles.label}>
+                {snowUncertain ? "予報で確認できる降雪" : "最初の降雪予想"}
+              </p>
+              {nextSnow ? (
+                <>
+                  <p className={styles.nextTime}>
+                    <PeriodLabel period={nextSnow} />
+                  </p>
+                  <p className={styles.nextAmount}>
+                    {amount(nextSnow.snowfall)} cm
+                  </p>
+                </>
+              ) : (
+                <p className={styles.nextTime}>
+                  {snowUncertain ? "一部欠測・不明" : "予報範囲に降雪なし"}
+                </p>
+              )}
             </div>
-          )}
-          <Skeleton width={hourly ? 86 : 64} height={16} />
-          <div className={styles.icon}>
-            <Skeleton width={34} height={34} />
           </div>
-          <p className={styles.condition}>
-            <Skeleton width={52} height={13} />
+          <p className={styles.chartLabel}>3時間ごとの予想降雪量（cm）</p>
+          <ul className={styles.hourChart} aria-label="3時間ごとの予想降雪量">
+            {periods.map((period) => {
+              const { date, range } = formatForecastPeriod(
+                period.start,
+                period.end,
+              );
+              return (
+                <li
+                  key={period.start}
+                  aria-label={`${date} ${range} ${amount(period.snowfall)} cm`}
+                >
+                  <span className={styles.chartAmount}>
+                    {amount(period.snowfall)}
+                  </span>
+                  <div
+                    className={`${styles.hourTrack} ${period.snowfall === null ? styles.missing : ""}`}
+                    aria-hidden="true"
+                  >
+                    <span
+                      className={styles.snowBar}
+                      style={{
+                        height: `${((period.snowfall ?? 0) / maximum) * 100}%`,
+                      }}
+                    />
+                  </div>
+                  <span className={styles.chartDate}>{date}</span>
+                  <span className={styles.chartTime}>
+                    {range.slice(0, 2)}時
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+          <p className={styles.caption}>
+            現在の時間帯を含む、新たに降る雪の量です。
+            {incomplete && "一部の時間帯が欠測しています。"}
           </p>
-          {!hourly && (
-            <dl className={styles.temperatures}>
-              {[0, 1].map((temperature) => (
-                <div key={temperature}>
-                  <dt>
-                    <Skeleton width={28} height={11} />
-                  </dt>
-                  <dd>
-                    <Skeleton width={36} height={18} />
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          )}
-          <dl className={styles.metrics}>
-            {Array.from({ length: hourly ? 4 : 3 }, (_, metric) => (
-              <div key={metric}>
-                <dt>
-                  <Skeleton width={64} height={11} />
-                </dt>
-                <dd>
-                  <Skeleton width={48} height={18} />
-                </dd>
-              </div>
-            ))}
-          </dl>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function CurrentWeather({ current }: { current: WeatherCurrent }) {
-  const weather = weatherForCode(current.weather_code);
-  return (
-    <div className={styles.current}>
-      <div className={styles.currentMain}>
-        <span className={styles.currentIcon} aria-hidden="true">
-          {weather.icon}
-        </span>
-        <div>
-          <p className={styles.currentCondition}>{weather.label}</p>
-          <p className={styles.currentTemperature}>
-            {formatValue(current.temperature_c)}
-            <span>℃</span>
-          </p>
-        </div>
-      </div>
-      <dl className={styles.currentMetrics}>
-        <div>
-          <dt>風速</dt>
-          <dd>
-            {formatValue(current.wind_speed_m_s)} <span>m/s</span>
-          </dd>
-        </div>
-        <div>
-          <dt>瞬間風速</dt>
-          <dd>
-            {formatValue(current.wind_gust_m_s)} <span>m/s</span>
-          </dd>
-        </div>
-      </dl>
-      <p className={styles.currentNote}>
-        <time dateTime={current.time}>{formatTime(current.time)}</time>{" "}
-        の気象モデル推定値
-      </p>
+        </>
+      ) : (
+        <p className="empty">時間別の降雪予測を取得できませんでした。</p>
+      )}
     </div>
   );
 }
 
-function HourlyWeather({ hours }: { hours: WeatherHour[] }) {
+function RemovalCandidates({
+  outlook,
+  stale,
+}: {
+  outlook: Outlook;
+  stale: boolean;
+}) {
   return (
-    <ul
-      className={`${styles.days} ${styles.hours}`}
-      aria-label="時間別の気象予報（横にスクロールできます）"
-      tabIndex={0}
-    >
-      {hours.map((hour) => {
-        const weather = weatherForCode(hour.weather_code);
-        const { date, range } = formatForecastHour(hour.time);
-        return (
-          <li key={hour.time} className={styles.day}>
-            <time dateTime={hour.time}>
-              <span className={styles.hourDate}>{date}</span>
-              {range}
+    <div className={styles.removal}>
+      <h3>除雪を検討できそうな時間帯</h3>
+      {stale ? (
+        <p className={styles.noCandidate}>
+          最新の予報が取得できるまで候補を表示できません。
+        </p>
+      ) : outlook.windows.length ? (
+        <ul className={styles.windows} aria-label="除雪候補の時間帯">
+          {outlook.windows.slice(0, 1).map((window) => (
+            <li key={window.start}>
+              <span className={styles.candidateLabel}>
+                次の候補（気象条件）
+              </span>
+              <p className={styles.windowTime}>
+                <PeriodLabel period={window} />
+              </p>
+              <p className={styles.windowReason}>
+                降雪 0 cm・降水確率 最大 {formatValue(window.probability)}
+                %・瞬間風速 最大 {formatValue(window.gust)} m/s
+              </p>
+            </li>
+          ))}
+        </ul>
+      ) : outlook.nextDay ? (
+        <div className={styles.dayCandidate}>
+          <span className={styles.candidateLabel}>日別の候補</span>
+          <p className={styles.windowTime}>
+            <time dateTime={outlook.nextDay.date}>
+              {formatForecastDate(outlook.nextDay.date)}
             </time>
-            <span className={styles.icon} aria-hidden="true">
-              {weather.icon}
-            </span>
-            <p className={styles.condition}>{weather.label}</p>
-            <dl className={styles.metrics}>
-              <div>
-                <dt>気温</dt>
-                <dd>
-                  {formatValue(hour.temperature_c)} <span>℃</span>
-                </dd>
+          </p>
+          <p className={styles.windowReason}>
+            降雪 0 cm・降水確率 最大{" "}
+            {formatValue(outlook.nextDay.precipitation_probability_percent)}
+            %・最大瞬間風速 {formatValue(outlook.nextDay.wind_gust_max_m_s)} m/s
+          </p>
+          <p className={styles.caption}>時間帯はまだ判定できません。</p>
+        </div>
+      ) : (
+        <p className={styles.noCandidate}>
+          {outlook.periods.length
+            ? "今の予報から条件に合う候補は見つかりません。"
+            : "時間別の予報がないため候補を判定できません。"}
+        </p>
+      )}
+      <p className={styles.caption}>
+        天候から選んだ目安です。作業の可否は現地で確認してください。
+      </p>
+      <details className={styles.criteria}>
+        <summary>候補の条件</summary>
+        <p>
+          {removalConditions.startHour}〜{removalConditions.endHour}
+          時のうち、晴れ・くもり、降雪量0 cm、降水確率
+          {removalConditions.probability}%以下、瞬間風速{removalConditions.gust}{" "}
+          m/s未満の時間帯を抽出します。日別候補は1日全体の予報に同じ気象条件を適用します。
+        </p>
+      </details>
+    </div>
+  );
+}
+
+function DailyOutlook({ outlook }: { outlook: Outlook }) {
+  const maximum = Math.max(
+    1,
+    ...outlook.days.map((day) => day.snowfall_cm ?? 0),
+  );
+  return (
+    <div className={styles.daily}>
+      <h3>7日間の降雪と除雪候補</h3>
+      <div className={styles.dailyHeader} aria-hidden="true">
+        <span>日付</span>
+        <span>予想降雪量（1日合計）</span>
+        <span>除雪の目安</span>
+      </div>
+      <ul className={styles.dailyList} aria-label="日別の降雪と除雪候補">
+        {outlook.days.map((day) => {
+          return (
+            <li key={day.date}>
+              <time dateTime={day.date}>{formatForecastDate(day.date)}</time>
+              <div className={styles.dailyAmount}>
+                <div
+                  className={`${styles.dailyTrack} ${day.snowfall_cm === null ? styles.missing : ""}`}
+                  aria-hidden="true"
+                >
+                  <span
+                    className={styles.snowBar}
+                    style={{
+                      width: `${((day.snowfall_cm ?? 0) / maximum) * 100}%`,
+                    }}
+                  />
+                </div>
+                <span>{amount(day.snowfall_cm)} cm</span>
               </div>
-              <div>
-                <dt>予想降雪量</dt>
-                <dd className={styles.snowAmount}>
-                  {formatValue(hour.snowfall_cm)} <span>cm</span>
-                </dd>
-              </div>
-              <div>
-                <dt>降水確率</dt>
-                <dd>
-                  {formatValue(hour.precipitation_probability_percent)}{" "}
-                  <span>%</span>
-                </dd>
-              </div>
-              <div>
-                <dt>瞬間風速</dt>
-                <dd>
-                  {formatValue(hour.wind_gust_m_s)} <span>m/s</span>
-                </dd>
-              </div>
-            </dl>
-          </li>
-        );
-      })}
-    </ul>
+              <span
+                className={`${styles.dayStatus} ${day.candidate ? styles.candidateLabel : ""}`}
+              >
+                {day.windows.length ? (
+                  <>
+                    <span className="visually-hidden">候補あり</span>
+                    {day.windows.map((window) => (
+                      <span key={window.start} className={styles.dayWindow}>
+                        {formatForecastPeriod(
+                          window.start,
+                          window.end,
+                        ).range.replaceAll(":00", "")}
+                        時
+                      </span>
+                    ))}
+                  </>
+                ) : (
+                  day.status
+                )}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      {outlook.nextDay && (
+        <p className={styles.caption}>日別候補は時間帯未確定です。</p>
+      )}
+    </div>
+  );
+}
+
+function OutlookSkeleton() {
+  return (
+    <>
+      <LoadingStatus>降雪・除雪の見通しを読み込んでいます…</LoadingStatus>
+      <div className={styles.overview} aria-hidden="true">
+        <div className={styles.snowfall}>
+          <h3>これからの降雪</h3>
+          <div className={styles.snowSummary}>
+            <div>
+              <Skeleton width={100} />
+              <p className={styles.total}>
+                <Skeleton width={100} height={30} />
+              </p>
+              <Skeleton width="80%" />
+            </div>
+            <div>
+              <Skeleton width={100} />
+              <Skeleton width="85%" height={22} />
+            </div>
+          </div>
+          <Skeleton height={105} />
+        </div>
+        <div className={styles.removal}>
+          <h3>除雪を検討できそうな時間帯</h3>
+          <Skeleton width="65%" height={24} />
+          <Skeleton width="90%" />
+        </div>
+      </div>
+      <div className={styles.daily} aria-hidden="true">
+        <h3>7日間の降雪と除雪候補</h3>
+        <ul className={styles.dailyList}>
+          {Array.from({ length: 7 }, (_, index) => (
+            <li key={index}>
+              <Skeleton width={62} />
+              <Skeleton width="95%" />
+              <Skeleton width={64} />
+            </li>
+          ))}
+        </ul>
+      </div>
+    </>
   );
 }

@@ -34,49 +34,8 @@ export type WeatherForecast = {
   // Optional while deployments still serve the original day-only contract.
   current?: WeatherCurrent | null;
   hours?: WeatherHour[];
+  later_hours?: WeatherHour[];
 };
-
-type Weather = { icon: string; label: string };
-
-const weatherCodes: Record<number, Weather> = {
-  0: { icon: "☀️", label: "快晴" },
-  1: { icon: "🌤️", label: "晴れ" },
-  2: { icon: "⛅", label: "晴れ間あり" },
-  3: { icon: "☁️", label: "くもり" },
-  45: { icon: "🌫️", label: "霧" },
-  48: { icon: "🌫️", label: "着氷性の霧" },
-  51: { icon: "🌧️", label: "霧雨" },
-  53: { icon: "🌧️", label: "霧雨" },
-  55: { icon: "🌧️", label: "霧雨" },
-  56: { icon: "🌧️", label: "着氷性の霧雨" },
-  57: { icon: "🌧️", label: "着氷性の霧雨" },
-  61: { icon: "🌧️", label: "弱い雨" },
-  63: { icon: "🌧️", label: "雨" },
-  65: { icon: "🌧️", label: "強い雨" },
-  66: { icon: "🌧️", label: "着氷性の雨" },
-  67: { icon: "🌧️", label: "着氷性の雨" },
-  71: { icon: "🌨️", label: "弱い雪" },
-  73: { icon: "🌨️", label: "雪" },
-  75: { icon: "🌨️", label: "強い雪" },
-  77: { icon: "🌨️", label: "霧雪" },
-  80: { icon: "🌧️", label: "にわか雨" },
-  81: { icon: "🌧️", label: "にわか雨" },
-  82: { icon: "🌧️", label: "激しいにわか雨" },
-  85: { icon: "🌨️", label: "にわか雪" },
-  86: { icon: "🌨️", label: "強いにわか雪" },
-  95: { icon: "⛈️", label: "雷雨" },
-  96: { icon: "⛈️", label: "雷雨・ひょう" },
-  97: { icon: "⛈️", label: "激しい雷雨" },
-  99: { icon: "⛈️", label: "激しい雷雨・ひょう" },
-};
-
-const unknownWeather: Weather = { icon: "―", label: "天気不明" };
-
-export function weatherForCode(code: number | null): Weather {
-  return code === null
-    ? unknownWeather
-    : (weatherCodes[code] ?? unknownWeather);
-}
 
 const dateFormat = new Intl.DateTimeFormat("ja-JP", {
   timeZone: "Asia/Tokyo",
@@ -101,12 +60,197 @@ const hourFormat = new Intl.DateTimeFormat("ja-JP", {
   hourCycle: "h23",
 });
 
-export function formatForecastHour(time: string) {
-  const end = new Date(time);
-  const start = new Date(end.getTime() - 3_600_000);
+const hourMs = 3_600_000;
+
+export function formatForecastPeriod(start: number, end: number) {
+  const date = hourDateFormat.format(start);
+  const endDate = hourDateFormat.format(end);
   return {
-    date: hourDateFormat.format(start),
-    range: `${hourFormat.format(start)}〜${hourFormat.format(end)}`,
+    date,
+    range: `${hourFormat.format(start)}〜${endDate === date ? "" : `${endDate} `}${hourFormat.format(end)}`,
+  };
+}
+
+function localDate(time: number) {
+  return new Date(time + 9 * hourMs).toISOString().slice(0, 10);
+}
+
+export type SnowPeriod = {
+  start: number;
+  end: number;
+  snowfall: number | null;
+};
+
+export type RemovalWindow = {
+  start: number;
+  end: number;
+  date: string;
+  probability: number;
+  gust: number;
+};
+
+type DayCondition = "candidate" | "outside" | "unknown";
+
+// These are planning filters for calm weather, not limits for safe roof work.
+export const removalConditions = {
+  startHour: 9,
+  endHour: 15,
+  probability: 20,
+  gust: 5,
+};
+
+function calmWeather(
+  code: number | null,
+  snowfall: number | null,
+  probability: number | null,
+  gust: number | null,
+): DayCondition {
+  if (
+    code === null ||
+    snowfall === null ||
+    probability === null ||
+    gust === null
+  )
+    return "unknown";
+  return code <= 3 &&
+    snowfall === 0 &&
+    probability <= removalConditions.probability &&
+    gust < removalConditions.gust
+    ? "candidate"
+    : "outside";
+}
+
+function snowPeriod(hours: WeatherHour[]): SnowPeriod {
+  return {
+    start: Date.parse(hours[0].time) - hourMs,
+    end: Date.parse(hours[hours.length - 1].time),
+    snowfall: hours.some((hour) => hour.snowfall_cm === null)
+      ? null
+      : hours.reduce((sum, hour) => sum + (hour.snowfall_cm ?? 0), 0),
+  };
+}
+
+export function snowOutlook(forecast: WeatherForecast, now: number) {
+  const planningHours = [
+    ...(forecast.hours ?? []),
+    ...(forecast.later_hours ?? []),
+  ].filter((hour) => Date.parse(hour.time) > now);
+  const hours = planningHours.slice(0, 24);
+  const periods: SnowPeriod[] = [];
+  for (let index = 0; index < hours.length; index += 3) {
+    periods.push(snowPeriod(hours.slice(index, index + 3)));
+  }
+  const firstSnowIndex = planningHours.findIndex(
+    (hour) => (hour.snowfall_cm ?? 0) > 0,
+  );
+  let nextSnow: SnowPeriod | null = null;
+  if (firstSnowIndex >= 0) {
+    let end = firstSnowIndex + 1;
+    while (
+      end < planningHours.length &&
+      (planningHours[end].snowfall_cm ?? 0) > 0
+    )
+      end++;
+    nextSnow = snowPeriod(planningHours.slice(firstSnowIndex, end));
+  }
+  const windows: RemovalWindow[] = [];
+  for (const hour of planningHours) {
+    const end = Date.parse(hour.time);
+    const start = end - hourMs;
+    const localHour = new Date(start + 9 * hourMs).getUTCHours();
+    const probability = hour.precipitation_probability_percent;
+    const gust = hour.wind_gust_m_s;
+    if (
+      forecast.status !== "fresh" ||
+      start < now ||
+      localHour < removalConditions.startHour ||
+      localHour >= removalConditions.endHour ||
+      probability === null ||
+      gust === null ||
+      calmWeather(hour.weather_code, hour.snowfall_cm, probability, gust) !==
+        "candidate"
+    )
+      continue;
+    const previous = windows.at(-1);
+    if (previous?.end === start) {
+      previous.end = end;
+      previous.probability = Math.max(previous.probability, probability);
+      previous.gust = Math.max(previous.gust, gust);
+    } else {
+      windows.push({ start, end, date: localDate(start), probability, gust });
+    }
+  }
+  const today = localDate(now);
+  const days = forecast.days
+    .filter((day) => day.date >= today)
+    .map((day) => {
+      const condition = calmWeather(
+        day.weather_code,
+        day.snowfall_cm,
+        day.precipitation_probability_percent,
+        day.wind_gust_max_m_s,
+      );
+      const dayWindows = windows.filter((window) => window.date === day.date);
+      const daylightStart = Date.parse(
+        `${day.date}T${String(removalConditions.startHour).padStart(2, "0")}:00:00+09:00`,
+      );
+      const daylightEnd = Date.parse(
+        `${day.date}T${removalConditions.endHour}:00:00+09:00`,
+      );
+      const remainingStart = Math.max(
+        daylightStart,
+        Math.ceil(now / hourMs) * hourMs,
+      );
+      const daylightHours = planningHours.filter((hour) => {
+        const end = Date.parse(hour.time);
+        return end > remainingStart && end <= daylightEnd;
+      });
+      const hasHourlyDaylight =
+        daylightHours.length ===
+        Math.max(0, (daylightEnd - remainingStart) / hourMs);
+      const hourlyMissing = daylightHours.some(
+        (hour) =>
+          calmWeather(
+            hour.weather_code,
+            hour.snowfall_cm,
+            hour.precipitation_probability_percent,
+            hour.wind_gust_m_s,
+          ) === "unknown",
+      );
+      const candidate =
+        forecast.status === "fresh" &&
+        (dayWindows.length > 0 ||
+          (!hasHourlyDaylight &&
+            day.date > today &&
+            condition === "candidate"));
+      const status =
+        forecast.status !== "fresh"
+          ? "更新待ち"
+          : candidate
+            ? dayWindows.length
+              ? "候補あり"
+              : "日別候補"
+            : hasHourlyDaylight
+              ? hourlyMissing
+                ? "不明"
+                : "候補なし"
+              : condition === "unknown"
+                ? "不明"
+                : "要確認";
+      return { ...day, windows: dayWindows, candidate, status };
+    });
+  return {
+    total: hours.length ? snowPeriod(hours) : null,
+    periods,
+    nextSnow,
+    incomplete: hours.some((hour) => hour.snowfall_cm === null),
+    snowUncertain: (firstSnowIndex < 0
+      ? planningHours
+      : planningHours.slice(0, firstSnowIndex)
+    ).some((hour) => hour.snowfall_cm === null),
+    windows,
+    days,
+    nextDay: days.find((day) => day.candidate && !day.windows.length),
   };
 }
 
@@ -172,6 +316,19 @@ function isHour(value: unknown): value is WeatherHour {
   );
 }
 
+function isHourSeries(value: unknown, maximum: number): value is WeatherHour[] {
+  return (
+    Array.isArray(value) &&
+    value.length <= maximum &&
+    value.every(isHour) &&
+    value.every(
+      (hour, index, hours) =>
+        index === 0 ||
+        Date.parse(hour.time) - Date.parse(hours[index - 1].time) === hourMs,
+    )
+  );
+}
+
 function isDay(value: unknown): value is WeatherDay {
   if (!isRecord(value)) return false;
   const date = value.date;
@@ -210,22 +367,22 @@ export function parseWeather(value: unknown): WeatherForecast {
     (value.current !== undefined &&
       value.current !== null &&
       !isCurrent(value.current)) ||
-    (value.hours !== undefined &&
-      (!Array.isArray(value.hours) ||
-        value.hours.length > 24 ||
-        !value.hours.every(isHour) ||
-        !value.hours.every(
-          (hour, index, hours) =>
-            index === 0 ||
-            Date.parse(hour.time) - Date.parse(hours[index - 1].time) ===
-              3_600_000,
-        ))) ||
+    (value.hours !== undefined && !isHourSeries(value.hours, 24)) ||
+    (value.later_hours !== undefined &&
+      (!isHourSeries(value.later_hours, 144) ||
+        (value.later_hours.length > 0 &&
+          (!isHourSeries(value.hours, 24) ||
+            value.hours.length !== 24 ||
+            Date.parse(value.later_hours[0].time) -
+              Date.parse(value.hours[23].time) !==
+              hourMs)))) ||
     (value.status === "fresh" && value.days.length !== 7) ||
     (value.status === "unavailable"
       ? value.days.length !== 0 ||
         value.fetched_at !== null ||
         (value.current !== undefined && value.current !== null) ||
-        (Array.isArray(value.hours) && value.hours.length !== 0)
+        (Array.isArray(value.hours) && value.hours.length !== 0) ||
+        (Array.isArray(value.later_hours) && value.later_hours.length !== 0)
       : !value.days.length ||
         typeof value.fetched_at !== "string" ||
         !Number.isFinite(Date.parse(value.fetched_at)))

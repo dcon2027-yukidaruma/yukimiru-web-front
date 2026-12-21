@@ -95,35 +95,15 @@ test("loads simulation data, displays origin, calibration, uncertainty and readi
     page.getByRole("heading", { name: "3Dで屋根雪を見る" }),
   ).toHaveCount(0);
   await expect(page.locator("footer")).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "除雪候補日" })).toBeVisible();
   await expect(
-    page.getByText("7日間の候補・試作", { exact: false }),
-  ).toHaveCount(0);
+    page.getByRole("heading", { name: "降雪・除雪の見通し" }),
+  ).toHaveCount(1);
   await expect(
-    page.getByText("安全性を保証するものではありません。"),
+    page.getByText("安全性を保証するものではありません。", { exact: false }),
   ).toBeVisible();
   await expect(page.locator(".safety-notice svg")).toBeVisible();
   await expect(page.locator(".safety-notice")).toContainText("2人以上で作業");
-  await expect(
-    page.locator(".candidate-detail").getByText("出典", { exact: true }),
-  ).toHaveCount(0);
-  await expect(
-    page.locator(".candidate-detail").getByText("不確実性"),
-  ).toBeVisible();
-  await expect(page.getByText("候補（試作）").first()).toBeVisible();
-  const days = page
-    .getByRole("list", { name: "候補日を選ぶ" })
-    .getByRole("button");
-  await days.first().focus();
-  await page.keyboard.press("Tab");
-  await expect(days.nth(1)).toBeFocused();
-  await page.keyboard.press("Enter");
-  await expect(days.nth(1)).toHaveAttribute("aria-pressed", "true");
-  await days.last().click();
-  await expect(days.last()).toHaveAttribute("aria-pressed", "true");
-  await expect(days.first()).toHaveAttribute("aria-pressed", "false");
-  await expect(days.last()).toHaveCSS("box-shadow", "none");
-  await expect(page.locator(".candidate-detail")).not.toContainText("選択日");
+  await expect(page.getByText("候補（試作）")).toHaveCount(0);
   const navigation = page.getByRole("navigation", { name: "サイト内の移動" });
   await expect(navigation.getByRole("link")).toHaveCount(3);
   await expect(
@@ -157,8 +137,8 @@ test("loads simulation data, displays origin, calibration, uncertainty and readi
   await waitForDashboard(page);
   await expect(page.getByText(/まだ計測データがありません/)).toBeVisible();
   await expect(
-    page.getByText("新しい計測がないため、判定できません。"),
-  ).toBeVisible();
+    page.getByRole("heading", { name: "降雪・除雪の見通し" }),
+  ).toHaveCount(1);
   await expect(page.getByRole("heading", { name: "計測の履歴" })).toHaveCount(
     0,
   );
@@ -256,8 +236,8 @@ test("shows refresh failure without silently losing previous values, then recove
   await expect(page.getByText("更新なし・要確認")).toBeVisible();
   await expect(page.getByText("前回の計測値です。")).toBeVisible();
   await expect(
-    page.getByText("新しい計測がないため、判定できません。"),
-  ).toBeVisible();
+    page.getByRole("heading", { name: "降雪・除雪の見通し" }),
+  ).toHaveCount(1);
   await expect(
     page.getByRole("heading", { name: "現在の計測値" }),
   ).toBeVisible();
@@ -326,7 +306,6 @@ test("rejects malformed data and recovers with source-specific data", async ({
       route.fulfill({ json: { ...fixture, candidates: [] } }),
     );
     await notifyRefresh(page);
-    await expect(page.getByText("候補日の情報がありません。")).toBeVisible();
     await expect(page.getByText("CRC error")).toBeVisible();
     await expect(page.getByText("未接続")).toBeVisible();
     await expect(page.getByRole("heading", { name: "計測の履歴" })).toHaveCount(

@@ -15,12 +15,28 @@ export const weatherFixture: WeatherForecast = {
   },
   hours: Array.from({ length: 24 }, (_, index) => ({
     time: `${new Date(Date.UTC(2026, 11, 21, 10 + index)).toISOString().slice(0, 19)}+09:00`,
-    weather_code: index < 6 ? 73 : 3,
-    temperature_c: index < 6 ? -2.5 : 1,
-    snowfall_cm: index < 6 ? 1.2 : 0,
-    precipitation_probability_percent: index < 6 ? 85 : 15,
-    wind_gust_m_s: index === 1 ? null : 6.2,
+    weather_code: index < 3 ? 73 : 3,
+    temperature_c: index < 3 ? -2.5 : 1,
+    snowfall_cm: index < 3 ? 1.2 : 0,
+    precipitation_probability_percent: index < 3 ? 85 : 15,
+    wind_gust_m_s: index === 1 ? null : index < 3 ? 6.2 : 3.6,
   })),
+  later_hours: Array.from({ length: 134 }, (_, index) => {
+    const end = new Date(Date.UTC(2026, 11, 22, 10 + index));
+    const start = new Date(end.getTime() - 3_600_000);
+    const date = start.getUTCDate();
+    const hour = start.getUTCHours();
+    const missing = date === 23;
+    const calm = date === 22 || (date === 24 && hour >= 11 && hour < 14);
+    return {
+      time: `${end.toISOString().slice(0, 19)}+09:00`,
+      weather_code: missing ? null : calm ? 3 : 73,
+      temperature_c: missing ? null : 1,
+      snowfall_cm: missing ? null : calm ? 0 : 1.2,
+      precipitation_probability_percent: missing ? null : calm ? 15 : 85,
+      wind_gust_m_s: missing ? null : calm ? 3.6 : 6.2,
+    };
+  }),
   days: [
     {
       date: "2026-12-21",
@@ -67,5 +83,6 @@ export const unavailableWeather: WeatherForecast = {
   fetched_at: null,
   current: null,
   hours: [],
+  later_hours: [],
   days: [],
 };
