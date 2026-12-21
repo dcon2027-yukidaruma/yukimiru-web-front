@@ -3,7 +3,7 @@ import { expect, test } from "./test";
 test("static pages expose a share preview with a 1200x630 social card", async ({
   request,
 }) => {
-  const imageUrl = "https://yukimiru.iy0306.com/social-card.png";
+  const imageUrl = "https://yukimiru.iy0306.com/social-card.png?v=logo";
   for (const path of ["/", "/settings/", "/history/"]) {
     const response = await request.get(path);
     expect(response.status()).toBe(200);
@@ -24,7 +24,7 @@ test("static pages expose a share preview with a 1200x630 social card", async ({
     expect(html).toContain('<meta property="og:image:width" content="1200"');
     expect(html).toContain('<meta property="og:image:height" content="630"');
     expect(html).toContain(
-      '<meta property="og:image:alt" content="ユキミルのロゴと雪が積もった家の3Dモデル"',
+      '<meta property="og:image:alt" content="ユキミルのロゴ"',
     );
     expect(html).toContain(
       '<meta name="twitter:card" content="summary_large_image"',
@@ -32,7 +32,7 @@ test("static pages expose a share preview with a 1200x630 social card", async ({
     expect(html).toContain(`<meta name="twitter:image" content="${imageUrl}"`);
   }
 
-  const image = await request.get("/social-card.png");
+  const image = await request.get("/social-card.png?v=logo");
   expect(image.status()).toBe(200);
   expect(image.headers()["content-type"]).toContain("image/png");
   const png = await image.body();
