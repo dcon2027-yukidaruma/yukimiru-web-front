@@ -180,7 +180,9 @@ test("the first page remains readable after a later failure, and the retry does 
   );
   const table = within(await screen.findByRole("table"));
   expect(table.getAllByRole("row")).toHaveLength(26);
-  expect(screen.getByText(/履歴を集計中/)).toBeTruthy();
+  expect(screen.getByText("履歴を読み込んでいます…").classList).toContain(
+    "visually-hidden",
+  );
   expect(screen.queryByText(/最新1,000件/)).toBeNull();
   second.resolve(new Response(null, { status: 503 }));
   expect(await screen.findByText(/残りの履歴を取得できません/)).toBeTruthy();
@@ -188,7 +190,7 @@ test("the first page remains readable after a later failure, and the retry does 
   act(() => Events.current.refresh());
   expect(await screen.findByText(/1–25 \/ 101件/)).toBeTruthy();
   expect(
-    screen.queryByText(/履歴を集計中|残りの履歴を取得できません/),
+    screen.queryByText(/履歴を読み込んでいます|残りの履歴を取得できません/),
   ).toBeNull();
   expect(store.fetch).toHaveBeenCalledTimes(4);
 });

@@ -173,7 +173,10 @@ test("an incomplete first page shows records and a chart skeleton until completi
   }));
   const data = { ...fixture, history, history_pending: true };
   const { rerender } = render(<History data={data} />);
-  expect(screen.getByRole("status").textContent).toContain("集計中");
+  const status = screen.getByRole("status");
+  expect(status.textContent).toBe("履歴を読み込んでいます…");
+  expect(status.classList.contains("visually-hidden")).toBe(true);
+  expect(screen.queryByText(/取得できた記録から表示しています/)).toBeNull();
   expect(screen.getByRole("table").textContent).toContain("2026/12/21");
   expect(screen.queryByRole("button", { name: "次へ" })).toBeNull();
   expectNoSummary();
@@ -188,6 +191,9 @@ test("an incomplete first page shows records and a chart skeleton until completi
   });
   rerender(<History data={data} error />);
   expect(screen.getByRole("status").textContent).toContain("取得できません");
+  expect(screen.getByRole("status").classList.contains("visually-hidden")).toBe(
+    false,
+  );
   expectNoSummary();
   expect(document.querySelector(".chart-visual .skeleton")).toBeNull();
 });

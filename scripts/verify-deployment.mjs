@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout } from "node:timers/promises";
 
@@ -45,11 +45,6 @@ const checks = [
     contentType: "text/plain",
     headers: { RSC: "1" },
   })),
-  {
-    path: "/wasm/roof_snow.wasm",
-    file: "wasm/roof_snow.wasm",
-    contentType: "application/wasm",
-  },
   {
     path: "/social-card.png?v=logo",
     file: "social-card.png",
@@ -100,8 +95,21 @@ export async function verifyDeployment({
   attempts = 12,
   retryDelay = 5_000,
 } = {}) {
+  const wasmDirectory = "_next/static/media";
+  const wasmAssets = (await readdir(join(directory, wasmDirectory))).filter(
+    (file) => /^roof_renderer_bg\.[a-f0-9]+\.wasm$/.test(file),
+  );
+  if (wasmAssets.length !== 1) {
+    throw new Error(
+      "Expected exactly one hashed roof renderer WebAssembly asset",
+    );
+  }
+  const wasmFile = `${wasmDirectory}/${wasmAssets[0]}`;
   const files = await Promise.all(
-    checks.map(async (check) => ({
+    [
+      ...checks,
+      { path: `/${wasmFile}`, file: wasmFile, contentType: "application/wasm" },
+    ].map(async (check) => ({
       ...check,
       expected: await readFile(join(directory, check.file)),
     })),

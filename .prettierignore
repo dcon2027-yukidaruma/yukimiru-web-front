@@ -9,3 +9,4 @@ next-env.d.ts
 rust/roof-snow/target/
 public/wasm/
 *.md
+lib/generated/
