@@ -44,6 +44,7 @@ APIのURLを変更するには、`.env.local`の`NEXT_PUBLIC_API_URL`を編集�
 - `@openameba/spindle-ui`の`Button`、`UnderlineTab`、`InlineNotification`、`TextLink`、`Table`と各コンポーネントのCSSを使用しています。
 - `@openameba/spindle-tokens`のフォント・スペーシングトークンと、`ameba-color-palette.css`のPrimitive Colors、Theme Colorsを用います。端末の外観設定に応じてテーマカラーを切り替えます。
 - [Spindleの原則](https://spindle.ameba.design/principles/)と[実際のAmebaマンガ](https://dokusho-ojikan.jp/)のデスクトップ・スマートフォン画面を確認し、白基調の平面構成、コンパクトなヘッダーとナビゲーション、下線付きタブ、横に並ぶ一覧、スマートフォンの下部ナビゲーションを採用しました。除雪候補日は横方向の日付一覧から選択して根拠と出典を確認できます。
+- [UIタイポグラフィ](https://spindle.ameba.design/styles/typography/ui/)のBasic Version 2を使用し、主要な見出しや選択中のナビゲーションには`bold`を指定します。計測値は文字の大きさ、補足情報は文字色で区別し、本文と小見出しは標準の太さにします。
 
 Spindleのコンポーネント・トークンはMITライセンスです。ライブラリはnpmでバージョンを固定してビルドし、CDNからの動的読み込みは行いません。
 

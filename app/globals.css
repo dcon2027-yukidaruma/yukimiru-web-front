@@ -156,7 +156,7 @@ p {
 }
 .brand {
   font-size: 24px;
-  font-weight: 800;
+  font-weight: bold;
   text-decoration: none;
   display: inline-flex;
   align-items: center;
@@ -180,12 +180,13 @@ p {
   align-items: center;
   min-height: 44px;
   font-size: 14px;
-  font-weight: 700;
+  font-weight: normal;
   text-decoration: none;
   white-space: nowrap;
 }
 .site-navigation a[aria-current="location"] {
   color: var(--accent-ink);
+  font-weight: bold;
 }
 .site-navigation svg {
   display: none;
@@ -204,6 +205,10 @@ p {
 .source-tabs .spui-UnderlineTab-button {
   min-height: 44px;
   font-size: 14px;
+  font-weight: normal;
+}
+.source-tabs .spui-UnderlineTab-button[aria-selected="true"] {
+  font-weight: bold;
 }
 .content {
   padding-block: 22px 56px;
@@ -216,8 +221,8 @@ p {
   margin-bottom: 14px;
 }
 h1 {
-  font-size: 25px;
-  font-weight: 750;
+  font-size: 24px;
+  font-weight: bold;
 }
 .page-heading p {
   color: var(--muted);
@@ -226,7 +231,7 @@ h1 {
   font-variant-numeric: tabular-nums;
 }
 .page-heading p strong {
-  font-weight: 650;
+  font-weight: normal;
   color: var(--text);
 }
 .error-notice {
@@ -253,12 +258,12 @@ h1 {
 .feature-shelf dt {
   color: var(--muted);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: normal;
 }
 .feature-shelf dd {
   font-size: clamp(25px, 4vw, 36px);
   line-height: 1.4;
-  font-weight: 750;
+  font-weight: normal;
   font-variant-numeric: tabular-nums;
   display: flex;
   align-items: baseline;
@@ -267,12 +272,12 @@ h1 {
 }
 .feature-shelf dd span {
   font-size: 14px;
-  font-weight: 500;
+  font-weight: normal;
   color: var(--muted);
 }
 .feature-shelf dd.feature-note {
   font-size: 12px;
-  font-weight: 500;
+  font-weight: normal;
   display: block;
   color: var(--muted);
 }
@@ -295,12 +300,12 @@ h1 {
   margin-bottom: 14px;
 }
 h2 {
-  font-size: 21px;
-  font-weight: 750;
+  font-size: 20px;
+  font-weight: bold;
 }
 h3 {
   font-size: 16px;
-  font-weight: 700;
+  font-weight: normal;
 }
 .section-heading p {
   color: var(--muted);
@@ -309,7 +314,7 @@ h3 {
 }
 .badge {
   font-size: 12px;
-  font-weight: 700;
+  font-weight: normal;
   line-height: 1.35;
   padding: 3px 6px;
   display: inline-block;
@@ -372,7 +377,7 @@ h3 {
 }
 .candidate-day time {
   font-size: 14px;
-  font-weight: 700;
+  font-weight: normal;
   font-variant-numeric: tabular-nums;
 }
 .candidate-detail {
@@ -392,13 +397,14 @@ h3 {
 .candidate-reason strong {
   font-size: 13px;
   color: var(--muted);
+  font-weight: normal;
   font-variant-numeric: tabular-nums;
 }
 .candidate-detail dl {
   color: var(--muted);
 }
 .candidate-detail dt {
-  font-weight: 700;
+  font-weight: normal;
 }
 .candidate-detail dl > div + div {
   margin-top: 4px;
@@ -446,7 +452,7 @@ h3 {
 }
 .metrics dd {
   font-size: 24px;
-  font-weight: 750;
+  font-weight: normal;
   font-variant-numeric: tabular-nums;
   line-height: 1.45;
   overflow-wrap: anywhere;
@@ -454,7 +460,7 @@ h3 {
 .metrics dd span {
   font-size: 13px;
   color: var(--muted);
-  font-weight: 500;
+  font-weight: normal;
 }
 .sensor-note,
 .sensor-error {
@@ -550,7 +556,7 @@ h3 {
 summary {
   cursor: pointer;
   color: var(--accent-ink);
-  font-weight: 650;
+  font-weight: normal;
   min-height: 44px;
   padding-block: 10px;
 }
@@ -568,7 +574,7 @@ summary {
   margin-top: 12px;
 }
 .provenance dt {
-  font-weight: 700;
+  font-weight: normal;
 }
 .provenance dd {
   color: var(--muted);
@@ -623,15 +629,11 @@ summary {
     gap: 3px;
     font-size: 11px;
     line-height: 1.3;
-    font-weight: 600;
   }
   .site-navigation svg {
     display: block;
     width: 23px;
     height: 23px;
-  }
-  .site-navigation a[aria-current="location"] {
-    font-weight: 750;
   }
   .content {
     padding-block: 16px calc(96px + env(safe-area-inset-bottom));
@@ -642,7 +644,7 @@ summary {
     align-items: flex-start;
   }
   h1 {
-    font-size: 21px;
+    font-size: 22px;
   }
   .page-heading p {
     font-size: 11px;
@@ -679,7 +681,7 @@ summary {
     gap: 6px;
   }
   h2 {
-    font-size: 19px;
+    font-size: 18px;
   }
   .candidate-list {
     grid-auto-columns: minmax(108px, 1fr);
@@ -789,7 +791,7 @@ summary {
   border: none;
   color: var(--muted);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: normal;
   border-radius: 4px;
   white-space: nowrap;
   padding: 7px 12px;
@@ -799,6 +801,7 @@ summary {
 .roof-view-tabs button[aria-pressed="true"] {
   background: var(--accent-surface);
   color: var(--accent-ink);
+  font-weight: bold;
 }
 .roof-model-label {
   position: absolute;
@@ -811,11 +814,12 @@ summary {
   gap: 3px;
   color: var(--muted);
   font-size: 11px;
-  font-weight: 600;
+  font-weight: normal;
   pointer-events: none;
 }
 .roof-model-label strong {
   font-size: 23px;
+  font-weight: normal;
   color: var(--text);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -861,7 +865,7 @@ summary {
   background: #176c53;
   color: #fff;
   font-size: 13px;
-  font-weight: 750;
+  font-weight: bold;
   box-shadow: 0 2px 5px #08121a66;
   cursor: pointer;
   pointer-events: auto;
@@ -984,6 +988,7 @@ summary {
 }
 .roof-depth-line output strong {
   font-size: 30px;
+  font-weight: normal;
   color: var(--text);
   line-height: 1.3;
 }
@@ -1010,7 +1015,7 @@ summary {
   justify-content: space-between;
   flex-wrap: wrap;
   font-size: 13px;
-  font-weight: 650;
+  font-weight: normal;
 }
 .roof-sensor-panel label {
   font-size: 12px;
@@ -1030,6 +1035,7 @@ summary {
 }
 .roof-marker-detail h4 {
   font-size: 14px;
+  font-weight: bold;
   margin: 0 0 4px;
 }
 .roof-marker-detail p {
