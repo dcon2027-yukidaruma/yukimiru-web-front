@@ -7,7 +7,7 @@ import { buildHouseModel, disposeModel, roofDimensions } from "./roof-model";
 export type CameraAction =
   "left" | "right" | "up" | "down" | "closer" | "farther" | "reset";
 export type RoofScene = {
-  view: (mode: RoofMode, depthCm: number, selectedId: string) => void;
+  view: (mode: RoofMode, depthCm: number | null, selectedId: string) => void;
   camera: (action: CameraAction) => void;
   dispose: () => void;
 };
@@ -74,7 +74,7 @@ export function mountRoofScene(
     side: THREE.DoubleSide,
   });
   let snow: THREE.Mesh | null = null;
-  host.dataset.snowDepth = "0";
+  host.dataset.snowDepth = "unavailable";
   const markerGroup = new THREE.Group();
   const markerGeometry = new THREE.SphereGeometry(0.115, 14, 12);
   const markerMeshes = roofMarkers.map((marker) => {
@@ -96,7 +96,8 @@ export function mountRoofScene(
   let disposed = false;
   let generation = 0;
   let currentMode: RoofMode = "snow";
-  let currentDepth = -1;
+  let currentDepth: number | null = null;
+  let snowRenderFailed = false;
   let shadowDirty = true;
 
   function render() {
@@ -132,7 +133,6 @@ export function mountRoofScene(
   resize();
 
   function clearSnow() {
-    host.dataset.snowDepth = "0";
     if (!snow) return;
     scene.remove(snow);
     snow.geometry.dispose();
@@ -164,11 +164,14 @@ export function mountRoofScene(
       scene.add(snow);
       host.dataset.snowDepth = String(depthCm);
       shadowDirty = true;
+      snowRenderFailed = false;
       onSnowError(false);
       render();
     } catch {
       if (disposed || request !== generation) return;
       clearSnow();
+      host.dataset.snowDepth = "unavailable";
+      snowRenderFailed = true;
       onSnowError(true);
       render();
     }
@@ -176,7 +179,8 @@ export function mountRoofScene(
 
   return {
     view(mode, depthCm, selectedId) {
-      const changed = mode !== currentMode || depthCm !== currentDepth;
+      const changed =
+        mode !== currentMode || depthCm !== currentDepth || snowRenderFailed;
       currentMode = mode;
       currentDepth = depthCm;
       markerGroup.visible = mode === "sensors";
@@ -194,11 +198,13 @@ export function mountRoofScene(
       }
       if (changed) {
         const request = ++generation;
-        if (mode === "snow" && depthCm > 0) void updateSnow(depthCm, request);
-        else {
-          clearSnow();
-          onSnowError(false);
-        }
+        clearSnow();
+        host.dataset.snowDepth =
+          mode === "snow" && depthCm === 0 ? "0" : "unavailable";
+        snowRenderFailed = false;
+        onSnowError(false);
+        if (mode === "snow" && depthCm !== null && depthCm > 0)
+          void updateSnow(depthCm, request);
       }
       shadowDirty = true;
       render();

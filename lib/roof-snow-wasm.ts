@@ -53,8 +53,8 @@ function loadRuntime(): Promise<RoofSnowExports> {
 
 /**
  * Generate the illustrated roof snow surface in the Rust WebAssembly kernel.
- * Caller selects the depth of the simulation; this module does not interpret
- * actual measurements or predict whether snow removal is needed.
+ * Caller supplies the estimated snow depth calculated from a measured distance;
+ * this module only generates geometry and does not predict snow removal needs.
  */
 export async function generateSnowMesh({
   depthMeters,

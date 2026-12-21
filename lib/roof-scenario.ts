@@ -1,21 +1,7 @@
 import type { Dashboard, SensorState } from "./dashboard";
-import { sensorState, stateLabels } from "./dashboard";
-
-export const scenarioDepth = {
-  min: 0,
-  max: 120,
-  step: 5,
-  initial: 40,
-  threshold: 60,
-} as const;
+import { formatValue, sensorState, stateLabels } from "./dashboard";
+import type { SnowDepthResult } from "./snow-depth";
 export type RoofMode = "snow" | "sensors";
-
-/** A visualization-only condition. The threshold is deliberately a demo assumption. */
-export function scenarioStatus(depth: number) {
-  return depth >= scenarioDepth.threshold
-    ? { label: "仮想基準以上・要検討", caution: true }
-    : { label: "仮想基準未満", caution: false };
-}
 
 export type RoofMarker = {
   id: string;
@@ -50,7 +36,8 @@ export const roofMarkers: RoofMarker[] = [
   {
     id: "hc_sr04",
     label: "超音波距離",
-    description: "HC-SR04で距離を計測。積雪深の基準距離は未校正です。",
+    description:
+      "HC-SR04で距離を計測。校正済みの基準距離との差から積雪深を算出します。",
     position: [-1.2, 5.78, 2.0],
   },
   {
@@ -92,15 +79,36 @@ export function markerStatus(
   return { state, label: stateLabels[state] };
 }
 
-export function actualDepthStatus(
-  data: Dashboard | null,
-  disconnected: boolean,
-): "未取得" | "未校正" {
-  if (!data?.latest || disconnected || data.stale) return "未取得";
-  return ["hc_sr04", "uart"].some((id) => {
-    const state = sensorState(data, id);
-    return state === "ok" || state === "uncalibrated";
-  })
-    ? "未校正"
-    : "未取得";
+export function roofDepth(snow: SnowDepthResult): {
+  label: string;
+  message: string;
+} {
+  if (snow.status === "available" && snow.depthCm !== null)
+    return {
+      label: `${formatValue(snow.depthCm, 2)} cm`,
+      message: "超音波による1点の推定値です。",
+    };
+  switch (snow.status) {
+    case "unconfigured":
+      return {
+        label: "未校正",
+        message: "無積雪時の基準距離を設定してください。",
+      };
+    case "awaiting_reading":
+      return { label: "計測待ち", message: "設定後の計測から反映します。" };
+    case "stale":
+      return {
+        label: "更新なし",
+        message: "新しい計測値の取得を待っています。",
+      };
+    case "out_of_range":
+      return {
+        label: "要確認",
+        message: "計測距離が校正した範囲を外れています。",
+      };
+  }
+  return {
+    label: "未取得",
+    message: "有効な超音波距離を取得できませんでした。",
+  };
 }
