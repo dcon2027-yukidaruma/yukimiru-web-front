@@ -4,6 +4,7 @@ import { WeatherForecast } from "../../app/weather-forecast";
 import {
   fetchWeather,
   formatForecastDate,
+  formatForecastHour,
   parseWeather,
   weatherForCode,
 } from "../../lib/weather";
@@ -20,6 +21,17 @@ const response = (value: unknown) => new Response(JSON.stringify(value));
 describe("weather contract", () => {
   test("validates actual, missing and zero values; dates and WMO labels", () => {
     expect(parseWeather(weatherFixture)).toEqual(weatherFixture);
+    const { current, hours, ...legacy } = weatherFixture;
+    expect(parseWeather(legacy)).toEqual(legacy);
+    expect(formatForecastHour(hours![14].time)).toEqual({
+      date: "12/21",
+      range: "23:00〜00:00",
+    });
+    expect(formatForecastHour(hours![15].time)).toEqual({
+      date: "12/22",
+      range: "00:00〜01:00",
+    });
+    expect(current?.temperature_c).toBe(-2.5);
     expect(
       parseWeather({
         ...weatherFixture,
@@ -77,6 +89,24 @@ describe("weather contract", () => {
       { ...weatherFixture, fetched_at: "bad" },
       { ...unavailableWeather, days: [day] },
       { ...unavailableWeather, fetched_at: weatherFixture.fetched_at },
+      {
+        ...weatherFixture,
+        current: { ...weatherFixture.current, wind_gust_m_s: -1 },
+      },
+      {
+        ...weatherFixture,
+        hours: [{ ...weatherFixture.hours![0], snowfall_cm: -1 }],
+      },
+      {
+        ...weatherFixture,
+        hours: [weatherFixture.hours![0], weatherFixture.hours![2]],
+      },
+      {
+        ...weatherFixture,
+        hours: [
+          { ...weatherFixture.hours![0], time: "2026-12-21T10:30:00+09:00" },
+        ],
+      },
       ...invalidDays.map((invalid) => ({ ...weatherFixture, days: [invalid] })),
     ];
     for (const invalid of invalidForecasts) {
@@ -107,7 +137,19 @@ describe("weather shelf", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response(weatherFixture)));
     render(<WeatherForecast />);
     expect(screen.getByText("気象予報を読み込んでいます…")).toBeTruthy();
-    const days = await screen.findAllByRole("listitem");
+    const dayList = await screen.findByRole("list", { name: /日別の気象予報/ });
+    const days = within(dayList).getAllByRole("listitem");
+    expect(
+      screen.getByRole("heading", { name: "現在の気象状況" }),
+    ).toBeTruthy();
+    expect(screen.getByText("4.2")).toBeTruthy();
+    const hours = within(
+      screen.getByRole("list", { name: /時間別の気象予報/ }),
+    ).getAllByRole("listitem");
+    expect(hours).toHaveLength(24);
+    expect(within(hours[0]).getByText("09:00〜10:00")).toBeTruthy();
+    expect(within(hours[0]).getByText("1.2")).toBeTruthy();
+    expect(within(hours[1]).getByText("―")).toBeTruthy();
     expect(days).toHaveLength(7);
     expect(screen.getByText("新潟県長岡市周辺")).toBeTruthy();
     expect(within(days[0]).getByText("強い雪")).toBeTruthy();
@@ -137,7 +179,11 @@ describe("weather shelf", () => {
     vi.stubGlobal("fetch", mock);
     render(<WeatherForecast />);
     await act(async () => {});
-    expect(screen.getAllByRole("listitem")).toHaveLength(7);
+    expect(
+      within(screen.getByRole("list", { name: /日別の気象予報/ })).getAllByRole(
+        "listitem",
+      ),
+    ).toHaveLength(7);
     await act(async () => vi.advanceTimersByTimeAsync(1_799_999));
     expect(mock).toHaveBeenCalledTimes(1);
     await act(async () => vi.advanceTimersByTimeAsync(1));
@@ -163,7 +209,11 @@ describe("weather shelf", () => {
     expect(screen.getByText(/気象予報を取得できませんでした/)).toBeTruthy();
     await act(async () => vi.advanceTimersByTimeAsync(60_000));
     expect(screen.getByText("前回取得した予報")).toBeTruthy();
-    expect(screen.getAllByRole("listitem")).toHaveLength(7);
+    expect(
+      within(screen.getByRole("list", { name: /日別の気象予報/ })).getAllByRole(
+        "listitem",
+      ),
+    ).toHaveLength(7);
     await act(async () => vi.advanceTimersByTimeAsync(60_000));
     expect(mock).toHaveBeenCalledTimes(4);
     expect(screen.queryByText("前回取得した予報")).toBeNull();

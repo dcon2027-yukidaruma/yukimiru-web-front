@@ -16,10 +16,10 @@ export function DataSources() {
           <dd>エミュレーターで生成したデータや再生した計測データです。</dd>
         </div>
         <div>
-          <dt>週間気象予報</dt>
+          <dt>気象情報</dt>
           <dd>
             <a href="https://open-meteo.com/">Open-Meteo</a>
-            の長岡市周辺の予報を、日別の表示に合わせて整形しています。気象データのライセンスは
+            の長岡市周辺の気象モデル推定値と予報を、現在・時間別・日別の表示に合わせて整形しています。気象データのライセンスは
             <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>
             です。
             <a href="https://open-meteo.com/en/license">
