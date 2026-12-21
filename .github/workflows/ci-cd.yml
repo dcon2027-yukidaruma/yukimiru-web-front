@@ -1,0 +1,173 @@
+name: CI / CD
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  frontend-quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run format:check
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run test:unit
+      - run: npm run build
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: unit-coverage
+          path: coverage/unit/
+          if-no-files-found: warn
+  frontend-integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: BROWSER_COVERAGE=1 npm run build
+      - run: npm run test:integration
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: integration-coverage
+          path: |
+            coverage/integration/
+            test-results/
+          if-no-files-found: warn
+  frontend-e2e:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: frontend
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: dcon2027-yukidaruma/yukimiru-web-sv
+          ref: ${{ vars.BACKEND_REF || 'main' }}
+          path: backend
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: dcon2027-yukidaruma/yukimiru-client
+          ref: ${{ vars.CLIENT_REF || 'main' }}
+          path: client
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: dcon2027-yukidaruma/rpi-emulator
+          ref: main
+          path: emulator
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.13"
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: BROWSER_COVERAGE=1 npm run build
+      - name: Start Go, MariaDB, Redis and Traefik
+        working-directory: backend
+        run: |
+          docker compose up -d --build
+          for _ in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:8080/healthz; then exit 0; fi
+            sleep 2
+          done
+          docker compose logs
+          exit 1
+      - name: Install emulator and collector
+        run: |
+          uv sync --directory ../emulator --locked --no-dev
+          uv sync --directory ../client --locked --no-dev
+      - name: Collect and send sensor data
+        run: |
+          for preset in normal disconnected miswired normal; do
+            ../emulator/.venv/bin/rpi-emulator simulate --preset "$preset" --json > "$RUNNER_TEMP/reading.json" || test "$?" -eq 1
+            ../client/.venv/bin/yukimiru upload --api-url http://127.0.0.1:8080/api/v1/readings --device-id roof-01 --simulation-file "$RUNNER_TEMP/reading.json" --spool "$RUNNER_TEMP/spool.sqlite3"
+          done
+      - run: npm run test:e2e
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: e2e-coverage
+          path: |
+            frontend/coverage/e2e/
+            frontend/test-results/
+          if-no-files-found: warn
+      - if: always()
+        working-directory: backend
+        run: docker compose down -v
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: [frontend-quality, frontend-integration, frontend-e2e]
+    runs-on: ubuntu-latest
+    environment: production
+    concurrency:
+      group: frontend-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Build static site
+        run: npm run build
+        env:
+          NEXT_PUBLIC_API_URL: https://api.yukimiru.iy0306.com
+          NEXT_PUBLIC_ENVIRONMENT: production
+          NEXT_PUBLIC_RELEASE: ${{ github.sha }}
+          NEXT_PUBLIC_SENTRY_DSN: ${{ vars.NEXT_PUBLIC_SENTRY_DSN }}
+          NEXT_PUBLIC_DD_APPLICATION_ID: ${{ vars.NEXT_PUBLIC_DD_APPLICATION_ID }}
+          NEXT_PUBLIC_DD_CLIENT_TOKEN: ${{ vars.NEXT_PUBLIC_DD_CLIENT_TOKEN }}
+          NEXT_PUBLIC_DD_SITE: ${{ vars.NEXT_PUBLIC_DD_SITE }}
+      - name: Upload versioned site to R2
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          endpoint="https://${CLOUDFLARE_ACCOUNT_ID}.r2.cloudflarestorage.com"
+          aws s3 sync out/_next/static/ s3://yukimiru-web-front/assets/_next/static/ --endpoint-url "$endpoint" --no-progress
+          aws s3 sync out/ "s3://yukimiru-web-front/releases/${GITHUB_SHA}/" --exclude '_next/static/*' --endpoint-url "$endpoint" --no-progress
+      - name: Switch production release
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler deploy --var "RELEASE:releases/${GITHUB_SHA}"
+      - name: Verify public site
+        run: |
+          curl --fail --silent --show-error --retry 5 --retry-all-errors https://yukimiru.iy0306.com/ -o "$RUNNER_TEMP/site.html"
+          grep -q 'ユキミル' "$RUNNER_TEMP/site.html"
