@@ -387,11 +387,13 @@ async function saveDepthCalibration(
     "設定を保存しました",
   );
   await returnToDashboard(page, source);
-  await expect(page.locator(".roof-model-label strong")).toHaveText("計測待ち");
+  await expect(page.locator(".roof-visual-details dd strong")).toHaveText(
+    "計測待ち",
+  );
 }
 
 async function expectSnowDepth(page: Page, depth: string) {
-  await expect(page.locator(".roof-model-label strong")).toHaveText(
+  await expect(page.locator(".roof-visual-details dd strong")).toHaveText(
     `${depth} cm`,
   );
   await expect(page.locator(".roof-canvas")).toHaveAttribute(
@@ -401,7 +403,9 @@ async function expectSnowDepth(page: Page, depth: string) {
 }
 
 async function expectUnavailableDepth(page: Page, label: string) {
-  await expect(page.locator(".roof-model-label strong")).toHaveText(label);
+  await expect(page.locator(".roof-visual-details dd strong")).toHaveText(
+    label,
+  );
   await expect(page.locator(".roof-canvas")).toHaveAttribute(
     "data-snow-depth",
     "unavailable",
@@ -566,7 +570,9 @@ test("3D gracefully falls back and retries unavailable WASM", async ({
   await expect(
     page.getByText(/この環境では3D表示を利用できません/),
   ).toBeVisible();
-  await expect(page.locator(".roof-model-label strong")).toHaveText("75 cm");
+  await expect(page.locator(".roof-visual-details dd strong")).toHaveText(
+    "75 cm",
+  );
   await expect(
     page.getByRole("link", { name: "積雪深の設定", exact: true }),
   ).toBeVisible();

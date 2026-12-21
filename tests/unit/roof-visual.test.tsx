@@ -81,7 +81,7 @@ test("calculated snow and camera controls without sensor placement or inline set
   expect(
     screen.getByRole("heading", { name: "再生データからの判断" }),
   ).toBeTruthy();
-  expect(screen.getAllByText("40 cm")).toHaveLength(2);
+  expect(screen.getAllByText("40 cm")).toHaveLength(1);
   expect(screen.getByText("判定不可")).toBeTruthy();
   expect(screen.queryByLabelText("仮の積雪深")).toBeNull();
   expect(screen.queryByRole("button", { name: /センサー配置/ })).toBeNull();
@@ -102,7 +102,7 @@ test("calculated snow and camera controls without sensor placement or inline set
     },
   };
   rerender(<RoofVisual source="simulation" data={next} disconnected={false} />);
-  expect(screen.getAllByText("30 cm")).toHaveLength(2);
+  expect(screen.getAllByText("30 cm")).toHaveLength(1);
   expect(fake.view).toHaveBeenLastCalledWith(30);
   expect(screen.queryByRole("button", { name: "左へ回転" })).toBeNull();
   expect(screen.queryByRole("button", { name: "右へ回転" })).toBeNull();
@@ -187,7 +187,7 @@ test("stored calibration is source-specific and depth reflects new observations 
       calibratedAt: new Date().toISOString(),
     });
   });
-  expect(screen.getAllByText("計測待ち")).toHaveLength(2);
+  expect(screen.getAllByText("計測待ち")).toHaveLength(1);
   expect(fake.view).toHaveBeenLastCalledWith(null);
   const observation = {
     ...fixture,
@@ -197,7 +197,7 @@ test("stored calibration is source-specific and depth reflects new observations 
   rerender(
     <RoofVisual source="simulation" data={observation} disconnected={false} />,
   );
-  expect(screen.getAllByText("40 cm")).toHaveLength(2);
+  expect(screen.getAllByText("40 cm")).toHaveLength(1);
   expect(fake.view).toHaveBeenLastCalledWith(40);
   rerender(
     <RoofVisual source="simulation" data={observation} disconnected={true} />,
@@ -219,7 +219,7 @@ test("stored calibration is source-specific and depth reflects new observations 
   expect(screen.getByText("42 cm")).toBeTruthy();
   act(() => storeRoofCalibration("simulation", null));
   expect(screen.getByText("未設定")).toBeTruthy();
-  expect(screen.getAllByText("未校正")).toHaveLength(2);
+  expect(screen.getAllByText("未校正")).toHaveLength(1);
 });
 
 test("invalid stored calibration and blocked browser storage cannot produce a depth", async () => {
@@ -230,7 +230,7 @@ test("invalid stored calibration and blocked browser storage cannot produce a de
   render(
     <RoofVisual source="simulation" data={fixture} disconnected={false} />,
   );
-  expect(screen.getAllByText("未校正")).toHaveLength(2);
+  expect(screen.getAllByText("未校正")).toHaveLength(1);
   act(() => {
     localStorage.setItem(
       key,
@@ -238,7 +238,7 @@ test("invalid stored calibration and blocked browser storage cannot produce a de
     );
     window.dispatchEvent(new Event("storage"));
   });
-  expect(screen.getAllByText("未校正")).toHaveLength(2);
+  expect(screen.getAllByText("未校正")).toHaveLength(1);
   const get = vi
     .spyOn(Storage.prototype, "getItem")
     .mockImplementationOnce(() => {
@@ -246,5 +246,5 @@ test("invalid stored calibration and blocked browser storage cannot produce a de
     });
   act(() => window.dispatchEvent(new Event("storage")));
   get.mockRestore();
-  expect(screen.getAllByText("未校正")).toHaveLength(2);
+  expect(screen.getAllByText("未校正")).toHaveLength(1);
 });
