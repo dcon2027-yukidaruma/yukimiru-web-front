@@ -50,7 +50,16 @@ export function RoofVisual({
   const host = useRef<HTMLDivElement>(null);
   const scene = useRef<RoofScene | null>(null);
 
+  useEffect(
+    () => () => {
+      scene.current?.dispose();
+      scene.current = null;
+    },
+    [],
+  );
+
   useEffect(() => {
+    if (scene.current) return;
     let disposed = false;
     void Promise.resolve()
       .then(() => {
@@ -58,11 +67,16 @@ export function RoofVisual({
           throw new Error("WebGL unavailable");
         return import("./roof-scene");
       })
-      .then(({ mountRoofScene }) => {
+      .then(async ({ mountRoofScene }) => {
         if (disposed || !host.current) return;
-        scene.current = mountRoofScene(host.current, setSnowError, () =>
+        const mounted = await mountRoofScene(host.current, setSnowError, () =>
           setStatus("unavailable"),
         );
+        if (disposed) {
+          mounted.dispose();
+          return;
+        }
+        scene.current = mounted;
         setStatus("ready");
       })
       .catch(() => {
@@ -70,10 +84,8 @@ export function RoofVisual({
       });
     return () => {
       disposed = true;
-      scene.current?.dispose();
-      scene.current = null;
     };
-  }, []);
+  }, [data]);
 
   useEffect(() => {
     if (status === "ready") scene.current?.view(depthCm);
