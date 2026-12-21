@@ -14,7 +14,7 @@ npm run wasm:build
 npm run wasm:test
 ```
 
-ビルド結果は`public/wasm/roof_renderer.wasm`に生成されます。ブラウザー向けのバインディングは`lib/generated/`に生成され、Next.jsがバンドルします。WASM、バインディング、Cargoの作業ディレクトリはGitの追跡対象から除外しています。
+WASMとブラウザー向けバインディングは`lib/generated/`に生成され、Next.jsがWASMを内容ハッシュ付きで静的配信します。WASM、バインディング、Cargoの作業ディレクトリはGitの追跡対象から除外しています。
 
 `lib/roof-snow-wasm.ts`でWASMを遅延読み込みし、`app/roof-scene.ts`がDOMイベントと描画タイミングを接続します。未校正・欠測の場合は家屋を描画し、積雪は非表示にします。積雪厚は0〜4mに対応します。
 

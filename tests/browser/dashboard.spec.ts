@@ -9,6 +9,7 @@ import type {
 } from "../../lib/dashboard";
 
 const dashboardRoute = "**/api/v1/dashboard?*";
+const roofWasm = /\/_next\/static\/media\/roof_renderer_bg\.[a-f0-9]+\.wasm$/;
 const api = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8080";
 
 async function waitForDashboard(page: Page) {
@@ -452,7 +453,7 @@ test("3D roof snow uses actual distance, WASM, and camera controls", async ({
 }) => {
   const publish = await mockDepthData(page);
   const wasmResponse = page.waitForResponse((response) =>
-    response.url().endsWith("/wasm/roof_renderer.wasm"),
+    roofWasm.test(response.url()),
   );
   await page.goto("/");
   await waitForDashboard(page);
@@ -592,7 +593,7 @@ test("3D gracefully falls back and retries unavailable WASM", async ({
   page,
 }) => {
   const publish = await mockDepthData(page);
-  await page.route("**/wasm/roof_renderer.wasm", (route) => route.abort());
+  await page.route(roofWasm, (route) => route.abort());
   await page.goto("/");
   await waitForDashboard(page);
   await saveDepthCalibration(page, 100);
@@ -600,7 +601,7 @@ test("3D gracefully falls back and retries unavailable WASM", async ({
   await expect(
     page.getByText(/この環境では3D表示を利用できません/),
   ).toBeVisible();
-  await page.unroute("**/wasm/roof_renderer.wasm");
+  await page.unroute(roofWasm);
   await publish(depthDashboard("simulation", 30));
   await expectSnowDepth(page, "70");
   await publish(depthDashboard("simulation", 25));

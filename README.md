@@ -43,7 +43,7 @@ APIのURLを変更するには、`.env.local`の`NEXT_PUBLIC_API_URL`を編集�
 - 積雪深は、鉛直下向きに固定したHC-SR04の無積雪時の基準距離から最新の計測距離を差し引いて算出します。ナビゲーションの「設定」から設定画面（`/settings/`）を開き、「積雪深の設定」で基準距離（2cmを超え400cm以下）と設置方向を確認し、このブラウザーに保存します。実測とデモ・再生の設定は独立しており、設定の変更・削除ができます。設定後の有効な計測から3D描画を自動更新します。未設定、欠測、古いデータ、計測距離が基準距離を超える場合は数値と雪の描画を保留します。
 - HC-SR04の単一測定点を使った推定積雪深です。音速の温度依存や雪面の反射に起因する誤差があり、屋根全体の積雪分布や荷重を示すものではありません。荷重センサーは未校正のため除雪の必要性は判定できません。
 - 一般住宅の切妻屋根は[模擬屋根仕様](https://github.com/dcon2027-yukidaruma/yukimiru_hardware/blob/main/params/project_spec.yaml)の屋根勾配32°を参考にした模式図です。
-- `rust/roof-snow`で家屋・雪面のメッシュ、視点、照明、影、GPU描画を処理します。`npm run wasm:build`で生成する`public/wasm/roof_renderer.wasm`は静的配信し、リポジトリには成果物を含めません。推定積雪深や表示状態が変わったときとユーザー操作時に描画を更新します。視点操作のみでは影を再計算しません。
+- `rust/roof-snow`で家屋・雪面のメッシュ、視点、照明、影、GPU描画を処理します。`npm run wasm:build`で生成するWASMはNext.jsがハッシュ付きの静的ファイルとして配信し、リポジトリには成果物を含めません。推定積雪深や表示状態が変わったときとユーザー操作時に描画を更新します。視点操作のみでは影を再計算しません。
 
 ## 画面の操作例
 
@@ -114,6 +114,6 @@ npm run test:e2e
 
 ## 本番配信
 
-`main`のCIが全件成功したら、Next.jsの`out/`をCloudflare R2のプライベートバケット`yukimiru-web-front`にアップロードします。Workerが`/`、`/settings/`、`/history/`を各ディレクトリの`index.html`として配信し、`https://yukimiru.iy0306.com`を公開します。`trailingSlash: true`の静的エクスポートで生成された`index.txt`や`__next.*.txt`のReact Server Components（RSC）データも同じリリースから配信します。ページ間はNext.jsのLinkで遷移し、文書を再読み込みせずに設定や履歴を開けます。ブラウザーは`https://api.yukimiru.iy0306.com`にアクセスします。
+`main`のCIが全件成功したら、Next.jsの`out/`をWorkers Static AssetsとしてWorkerと一緒に配備します。`/`、`/settings/`、`/history/`、RSCデータと静的ファイルはCloudflareから直接配信されます。ハッシュ付き資産は以前のページとの互換性のためR2にも保管し、現在の配備に含まれない場合だけWorkerがR2から取得します。ブラウザーは`https://api.yukimiru.iy0306.com`にアクセスします。
 
 [本番配信の設定とロールバック](docs/deployment.md)を参照してください。

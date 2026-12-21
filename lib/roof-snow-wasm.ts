@@ -5,7 +5,12 @@ let runtime: Promise<RendererModule> | undefined;
 export function loadRoofRenderer(): Promise<RendererModule> {
   runtime ??= import("./generated/roof_renderer.js")
     .then(async (module) => {
-      await module.default({ module_or_path: "/wasm/roof_renderer.wasm" });
+      await module.default({
+        module_or_path: new URL(
+          "./generated/roof_renderer_bg.wasm",
+          import.meta.url,
+        ),
+      });
       return module;
     })
     .catch((error: unknown) => {

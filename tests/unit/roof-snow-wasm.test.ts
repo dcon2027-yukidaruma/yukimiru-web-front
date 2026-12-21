@@ -4,7 +4,7 @@ import { afterEach, expect, test, vi } from "vitest";
 
 async function binaryResponse() {
   const bytes = await readFile(
-    new URL("../../public/wasm/roof_renderer.wasm", import.meta.url),
+    new URL("../../lib/generated/roof_renderer_bg.wasm", import.meta.url),
   );
   return new Response(new Uint8Array(bytes), {
     headers: { "content-type": "application/wasm" },
@@ -32,5 +32,7 @@ test("initializes the actual Rust renderer once after a transient download failu
   expect(first.RoofRenderer.prototype.draw).toBeTypeOf("function");
   expect(first.RoofRenderer.prototype.set_depth).toBeTypeOf("function");
   expect(fetch).toHaveBeenCalledTimes(2);
-  expect(fetch).toHaveBeenCalledWith("/wasm/roof_renderer.wasm");
+  expect(fetch).toHaveBeenCalledWith(
+    new URL("../../lib/generated/roof_renderer_bg.wasm", import.meta.url),
+  );
 });
