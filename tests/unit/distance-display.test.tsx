@@ -41,13 +41,12 @@ test.each([
     distance: 100,
     reference: 99.999,
     depth: "要確認",
-    referenceLabel: "100 cm",
     note: "差は0.01 cm未満です。",
   },
   { distance: null, reference: 100, depth: "未取得" },
 ])(
-  "shows the measured distance $distance cm against $reference cm consistently with the depth decision",
-  async ({ distance, reference, depth, referenceLabel, note }) => {
+  "shows the depth decision for distance $distance cm against reference $reference cm and keeps the measured distance in sensor readings",
+  async ({ distance, reference, depth, note }) => {
     vi.setSystemTime(new Date("2026-12-21T00:03:05.000Z"));
     vi.stubEnv("NEXT_PUBLIC_ENVIRONMENT", "test");
     const latest = sampleWithDistance(distance);
@@ -71,12 +70,8 @@ test.each([
     const roof = within(screen.getByLabelText("屋根雪の3Dモデル"));
     expect(await roof.findByText(depth)).toBeTruthy();
     const value = String(distance ?? "―");
-    expect(
-      roof.getByText("超音波の計測距離").nextElementSibling?.textContent,
-    ).toBe(distance === null ? "―" : `${value} cm`);
-    expect(
-      roof.getByText("無積雪時の基準距離").nextElementSibling?.textContent,
-    ).toBe(referenceLabel ?? `${reference} cm`);
+    expect(roof.queryByText("超音波の計測距離", { exact: true })).toBeNull();
+    expect(roof.queryByText("無積雪時の基準距離", { exact: true })).toBeNull();
     if (depth === "要確認")
       expect(
         roof.getByText(

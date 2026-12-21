@@ -130,7 +130,7 @@ export function RoofVisual({
               )}
               {status === "unavailable" && (
                 <p className="roof-render-placeholder" role="status">
-                  この環境では3D表示を利用できません。積雪深の状態と計測値は右側または下で確認できます。
+                  この環境では3D表示を利用できません。積雪深の状態は右側または下で確認できます。
                 </p>
               )}
               {status === "ready" && snowError && (
@@ -149,52 +149,31 @@ export function RoofVisual({
           </div>
         </div>
         <div className="roof-visual-details">
-          <div className="roof-actual-status">
-            <h3>
-              {source === "measured"
-                ? "実測データからの判断"
-                : "再生データからの判断"}
-            </h3>
-            <dl>
-              <div>
-                <dt>積雪深（推定）</dt>
-                <dd aria-live="polite">
-                  <strong>
-                    {loadingData ? <Skeleton width="3em" /> : depthLabel}
-                  </strong>
-                </dd>
-              </div>
-              <div>
-                <dt>除雪の必要性</dt>
-                <dd>
-                  <span className="badge warning">判定不可</span>
-                </dd>
-              </div>
-            </dl>
-            {(loadingData || depthMessage) && (
-              <p>
-                {loadingData ? <Skeleton width="90%" /> : depthMessage}
-                {depth.status === "out_of_range" &&
-                  measuredDistance === referenceDistance &&
-                  `差は${formatDistance(10 ** -distanceCmMetric.digits)}未満です。`}
-              </p>
-            )}
-            <p>荷重センサーが未校正のため、除雪の必要性は判定できません。</p>
-          </div>
-          <div className="roof-actual-status">
-            <dl>
-              <div>
-                <dt>超音波の計測距離</dt>
-                <dd>
-                  {loadingData ? <Skeleton width="4em" /> : measuredDistance}
-                </dd>
-              </div>
-              <div>
-                <dt>無積雪時の基準距離</dt>
-                <dd>{referenceDistance}</dd>
-              </div>
-            </dl>
-          </div>
+          <dl>
+            <div>
+              <dt>積雪深</dt>
+              <dd aria-live="polite">
+                <strong>
+                  {loadingData ? <Skeleton width="3em" /> : depthLabel}
+                </strong>
+              </dd>
+            </div>
+            <div>
+              <dt>除雪の必要性</dt>
+              <dd>
+                <span className="badge warning">判定不可</span>
+              </dd>
+            </div>
+          </dl>
+          {(loadingData || depthMessage) && (
+            <p>
+              {loadingData ? <Skeleton width="90%" /> : depthMessage}
+              {depth.status === "out_of_range" &&
+                measuredDistance === referenceDistance &&
+                `差は${formatDistance(10 ** -distanceCmMetric.digits)}未満です。`}
+            </p>
+          )}
+          <p>荷重センサーが未校正のため、除雪の必要性は判定できません。</p>
         </div>
       </div>
     </section>

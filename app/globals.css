@@ -848,16 +848,8 @@ summary {
 }
 .roof-visual-details {
   min-width: 0;
-  display: grid;
-  gap: 16px;
-}
-.roof-visual-details > div {
   padding: 12px 0;
   border-top: 1px solid var(--line);
-}
-.roof-visual-details h3 {
-  font-size: 15px;
-  margin-bottom: 10px;
 }
 .roof-visual-details p {
   color: var(--muted);
@@ -865,24 +857,24 @@ summary {
   line-height: 1.55;
   margin-top: 8px;
 }
-.roof-actual-status dl {
+.roof-visual-details dl {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 10px;
 }
-.roof-actual-status dt {
+.roof-visual-details dt {
   font-size: 12px;
   color: var(--muted);
 }
-.roof-actual-status dd {
+.roof-visual-details dd {
   display: flex;
   align-items: center;
   min-height: 32px;
 }
-.roof-actual-status dd strong {
+.roof-visual-details dd strong {
   font-size: 21px;
 }
-.roof-actual-status .badge {
+.roof-visual-details .badge {
   font-size: 13px;
 }
 .settings-content {
@@ -971,8 +963,5 @@ summary {
   .roof-camera-controls button {
     min-height: 44px;
     min-width: 44px;
-  }
-  .roof-visual-details {
-    gap: 8px;
   }
 }
