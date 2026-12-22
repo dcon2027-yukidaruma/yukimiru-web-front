@@ -130,11 +130,13 @@ test("history exposes time, state, missing values and pagination on mobile", asy
 test("history dots stay round when the chart is resized", async ({
   page,
 }, testInfo) => {
+  const headers = { "Access-Control-Allow-Origin": "*" };
   await page.route("**/api/v1/history/view?*", (route) =>
-    route.fulfill({ status: 404 }),
+    route.fulfill({ status: 404, headers }),
   );
   await page.route("**/api/v1/history?*", (route) =>
     route.fulfill({
+      headers,
       json: {
         samples: [...fixture.history].sort((a, b) =>
           b.observed_at.localeCompare(a.observed_at),
@@ -147,6 +149,8 @@ test("history dots stay round when the chart is resized", async ({
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("/history/");
   await page.getByRole("tab", { name: "デモ・再生" }).click();
+  await page.getByLabel("表示データ").selectOption("replay");
+  await expect(page.getByLabel("計測の集計")).toContainText("有効な計測値3件");
   const chart = page.getByRole("img", { name: /計測値グラフ/ });
   await expect(chart).toBeVisible();
 
