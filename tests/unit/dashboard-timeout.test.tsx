@@ -31,10 +31,11 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
+function Status() {
+  return <MeasurementStatus {...useDashboard("simulation")} />;
+}
+
 test("a stalled initial request shows a failure until the next successful poll", async () => {
-  function Status() {
-    return <MeasurementStatus {...useDashboard("simulation")} />;
-  }
   const stalled = Promise.withResolvers<Response>();
   request
     .mockReturnValueOnce(stalled.promise)

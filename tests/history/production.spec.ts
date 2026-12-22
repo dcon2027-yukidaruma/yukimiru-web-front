@@ -7,6 +7,7 @@ import { verifyDeployment } from "../../scripts/verify-deployment.mjs";
 const history = "**/api/v1/history?*";
 let origin: URL;
 
+// biome-ignore lint/correctness/noEmptyPattern: Playwright requires destructured fixture parameters.
 test.beforeAll(async ({}, testInfo) => {
   testInfo.setTimeout(180_000); // Allow a cold Go module/build cache.
   ({ url: origin } = await worker.listen());

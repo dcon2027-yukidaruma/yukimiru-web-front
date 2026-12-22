@@ -584,9 +584,9 @@ async function fetchHistoryChanges(
     )
       throw new Error("履歴データの形式が正しくありません。");
     const samples = items.samples as Sample[];
-    items.entries.forEach((entry, index) =>
-      readings.set(entryId(entry), samples[index]),
-    );
+    items.entries.forEach((entry, index) => {
+      readings.set(entryId(entry), samples[index]);
+    });
     missing.splice(0, items.entries.length);
   }
 

@@ -55,7 +55,9 @@ test("keeps all page boundaries until the reader applies live and delayed arriva
   rerender(<History data={delayed} />);
   expect(times()).toEqual(second);
   const currentRows = rows();
-  originalRows.forEach((row, i) => expect(currentRows[i]).toBe(row));
+  originalRows.forEach((row, i) => {
+    expect(currentRows[i]).toBe(row);
+  });
   expect(screen.getByText("26–50 / 75件")).toBeTruthy();
 
   click("次へ");
@@ -99,9 +101,9 @@ test("the live first page reuses existing rows and an unchanged poll does not pa
   );
   expect(times()[0]).toBe(sample(51).observed_at);
   const currentRows = rows();
-  originalRows
-    .slice(0, -1)
-    .forEach((row, i) => expect(currentRows[i + 1]).toBe(row));
+  originalRows.slice(0, -1).forEach((row, i) => {
+    expect(currentRows[i + 1]).toBe(row);
+  });
   expect(screen.queryByText(refresh)).toBeNull();
 });
 
