@@ -36,6 +36,10 @@ test("shows a complete sample demonstration with calibrated roof and sensor hist
     "data-render-state",
     "ready",
   );
+  await expect(page.locator(".roof-canvas")).toHaveAttribute(
+    "data-snow-depth",
+    "48",
+  );
   await expect(
     page
       .getByRole("list", { name: "3時間ごとの予想降雪量" })
@@ -49,6 +53,15 @@ test("shows a complete sample demonstration with calibrated roof and sensor hist
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ colorScheme: "dark" });
   await expect(roof.getByText("48 cm")).toBeVisible();
+  // Resizing clears the WebGL buffer before the ResizeObserver schedules a draw.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        ),
+      ),
+  );
   await page.screenshot({
     path: testInfo.outputPath("demo-mobile-dark.png"),
   });
