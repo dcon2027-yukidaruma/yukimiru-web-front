@@ -51,7 +51,6 @@ test("shows a complete sample demonstration with calibrated roof and sensor hist
   await expect(roof.getByText("48 cm")).toBeVisible();
   await page.screenshot({
     path: testInfo.outputPath("demo-mobile-dark.png"),
-    fullPage: true,
   });
   await page.getByRole("link", { name: "履歴", exact: true }).click();
   await page.getByLabel("グラフの項目").selectOption("hx711_10kg:counts");
@@ -59,6 +58,7 @@ test("shows a complete sample demonstration with calibrated roof and sensor hist
     page.getByRole("table").getByText("正常", { exact: true }),
   ).toHaveCount(25);
   expect(measurementRequests).toBe(0);
+  await page.getByLabel("表示データ").focus();
   await page.getByLabel("表示データ").selectOption("replay");
   await expect(page.getByLabel("表示データ")).toBeFocused();
   await page.getByLabel("グラフの項目").selectOption("hx711_10kg:counts");
