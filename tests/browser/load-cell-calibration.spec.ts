@@ -1,5 +1,5 @@
 import { expect, test } from "./test";
-import { fixture } from "../fixtures";
+import { emptyDashboard, fixture } from "../fixtures";
 import { measuredLoadDashboard } from "../load-cell-fixture";
 
 const first = "2026-12-22T00:00:00Z";
@@ -111,6 +111,8 @@ test("calibrates both measured cells from new readings and shows kg through navi
     await card.getByRole("button", { name: "校正を保存" }).click();
     await expect(card.getByText("設定済み", { exact: true })).toBeVisible();
   }
+  await expect(ten.getByText("2 kg", { exact: true })).toBeVisible();
+  await expect(five.getByText("1 kg", { exact: true })).toBeVisible();
   await section.screenshot({
     path: testInfo.outputPath("load-calibration-desktop.png"),
   });
@@ -190,4 +192,40 @@ test("calibrates both measured cells from new readings and shows kg through navi
   await expect(
     sensor("ロードセル（5kg用）").getByRole("definition"),
   ).toHaveText("1.5 kg");
+});
+
+test("validates manually supplied calibration references when live readings are unavailable", async ({
+  page,
+}) => {
+  await page.route("**/api/v1/dashboard?*", (route) =>
+    route.fulfill({ json: emptyDashboard("measured") }),
+  );
+  await page.goto("/settings/");
+  const card = page.getByRole("region", { name: "ロードセル（5kg用）" });
+  const zero = card.getByLabel("無荷重時の値（counts）", { exact: true });
+  const weight = card.getByLabel("重りの質量（kg）", { exact: true });
+  const loaded = card.getByLabel("荷重時の値（counts）", { exact: true });
+  const save = card.getByRole("button", { name: "校正を保存" });
+  await expect(
+    card.getByRole("button", { name: "無荷重時の値を取得", exact: true }),
+  ).toBeDisabled();
+  await save.click();
+  await expect(zero).toBeFocused();
+  await expect(zero).toHaveAttribute("aria-invalid", "true");
+  await zero.fill("200000");
+  await weight.fill("6");
+  await save.click();
+  await expect(weight).toBeFocused();
+  await expect(card.getByRole("alert")).toContainText("5kg以下");
+  await weight.fill("1");
+  await save.click();
+  await expect(loaded).toBeFocused();
+  await loaded.fill("200000");
+  await save.click();
+  await expect(card.getByRole("alert")).toContainText("異なる計測値");
+  await loaded.fill("150000");
+  await save.click();
+  await expect(card.getByText("設定済み", { exact: true })).toBeVisible();
+  await card.getByRole("button", { name: "校正を削除" }).click();
+  await expect(card.getByText("未設定", { exact: true })).toBeVisible();
 });

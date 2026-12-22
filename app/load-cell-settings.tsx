@@ -18,6 +18,7 @@ import {
   countsRange,
   currentLoadCellReading,
   isCalibrationCounts,
+  loadKg,
   parseLoadCellCalibration,
 } from "../lib/load-cell-calibration";
 import {
@@ -204,6 +205,14 @@ function LoadCellSettings({
         <strong>
           {current ? `${formatValue(current.counts, 0)} counts` : "取得待ち"}
         </strong>
+        {current && calibration && (
+          <small>
+            換算値{" "}
+            <strong>
+              {formatValue(loadKg(current.counts, calibration), 2)} kg
+            </strong>
+          </small>
+        )}
         {current && <small>{formatHistoryTime(current.observedAt)}</small>}
       </p>
       <form
