@@ -441,6 +441,8 @@ export function mergeLiveReading(
 
 export const apiOrigin =
   process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8080";
+export const edgeApiOrigin = process.env.NEXT_PUBLIC_EDGE_API_URL || "";
+export const readApiOrigin = edgeApiOrigin || apiOrigin;
 
 export function isDeviceId(value: unknown): value is string {
   return typeof value === "string" && /^[a-zA-Z0-9._-]{1,64}$/.test(value);
@@ -453,7 +455,10 @@ if (!isDeviceId(deviceId))
   );
 
 function dashboardUrl(path: string, source: Source): URL {
-  const url = new URL(path, apiOrigin);
+  const url = new URL(
+    path,
+    path === "/api/v1/events" ? apiOrigin : readApiOrigin,
+  );
   url.search = new URLSearchParams({ device_id: deviceId, source }).toString();
   return url;
 }

@@ -1,7 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "yukimiru-web-front",
-  "main": "worker/index.js",
+  "main": "worker/main.js",
   "compatibility_date": "2026-12-21",
   "workers_dev": false,
   "observability": {
@@ -13,8 +13,25 @@
     "directory": "./out",
     "binding": "STATIC",
     "html_handling": "auto-trailing-slash",
-    "run_worker_first": ["/settings", "/history"],
+    "run_worker_first": ["/settings", "/history", "/api/v1/*"],
   },
+  "vars": {
+    "ORIGIN_API_URL": "https://api.yukimiru.iy0306.com",
+    "EDGE_DEVICE_ID": "roof-01",
+  },
+  "durable_objects": {
+    "bindings": [
+      { "name": "READ_RELAYS", "class_name": "ReadRelay" },
+      { "name": "LIVE_SHARDS", "class_name": "LiveShard" },
+      { "name": "LIVE_COORDINATORS", "class_name": "LiveCoordinator" },
+    ],
+  },
+  "migrations": [
+    {
+      "tag": "edge-v1",
+      "new_sqlite_classes": ["ReadRelay", "LiveShard", "LiveCoordinator"],
+    },
+  ],
   "r2_buckets": [
     { "binding": "LEGACY_ASSETS", "bucket_name": "yukimiru-web-front" },
   ],

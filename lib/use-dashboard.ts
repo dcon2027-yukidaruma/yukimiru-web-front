@@ -5,6 +5,7 @@ import {
   type Dashboard,
   type Source,
   dashboardEventsUrl,
+  edgeApiOrigin,
   deviceId,
   fetchDashboard,
   fetchHistoryDashboard,
@@ -191,7 +192,10 @@ export function useDashboard(
 
     function startFallback() {
       if (interval === undefined && !controller.signal.aborted) {
-        interval = window.setInterval(load, refreshMilliseconds);
+        interval = window.setInterval(
+          load,
+          refreshMilliseconds + (edgeApiOrigin ? Math.random() * 10_000 : 0),
+        );
       }
     }
 
@@ -226,6 +230,7 @@ export function useDashboard(
     startFallback();
     function startEvents() {
       if (
+        edgeApiOrigin ||
         events ||
         typeof EventSource !== "function" ||
         controller.signal.aborted
@@ -269,7 +274,10 @@ export function useDashboard(
         // Reconcile records missed during setup or transport interruptions,
         // and refresh age-dependent fields even when no new readings arrive.
         load();
-        reconcile = window.setInterval(load, 60_000);
+        reconcile = window.setInterval(
+          load,
+          60_000 + (edgeApiOrigin ? Math.random() * 10_000 : 0),
+        );
       },
       () => {
         if (controller.signal.aborted || !realtimeReady) return;

@@ -103,13 +103,14 @@ describe("Static Assets fallbacks", () => {
   });
 });
 
-test("does not proxy API routes or access readings from the static Worker", async () => {
+test("does not proxy writes, unconfigured read bindings or arbitrary API routes", async () => {
   const { request, get, fetch: staticFetch } = setup();
   const upstream = vi.fn();
   vi.stubGlobal("fetch", upstream);
-  for (const path of ["/api/v1/history", "/api/v1/dashboard", "/healthz"]) {
-    expect((await request(path)).status).toBe(404);
+  for (const path of ["/api/v1/history", "/api/v1/dashboard"]) {
+    expect((await request(path)).status).toBe(503);
   }
+  expect((await request("/healthz")).status).toBe(404);
   expect((await request("/api/v1/readings", { method: "POST" })).status).toBe(
     405,
   );

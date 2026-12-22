@@ -1,4 +1,4 @@
-import { apiOrigin } from "./dashboard";
+import { readApiOrigin } from "./dashboard";
 
 export type WeatherDay = {
   date: string;
@@ -445,7 +445,7 @@ export function parseWeather(value: unknown): WeatherForecast {
 export async function fetchWeather(
   signal: AbortSignal,
 ): Promise<WeatherForecast> {
-  const response = await fetch(new URL("/api/v1/weather", apiOrigin), {
+  const response = await fetch(new URL("/api/v1/weather", readApiOrigin), {
     signal,
     cache: "no-store",
   });

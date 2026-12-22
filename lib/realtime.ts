@@ -1,4 +1,5 @@
-import { apiOrigin, deviceId, type Source } from "./dashboard";
+import { apiOrigin, deviceId, edgeApiOrigin, type Source } from "./dashboard";
+import { subscribeEdgeLive } from "./edge-live";
 
 const setupTimeout = 45_000;
 const heartbeatTimeout = 35_000;
@@ -85,6 +86,9 @@ export function subscribeRealtime(
   onLost: () => void,
   onMessage: (message: string) => void,
 ) {
+  if (edgeApiOrigin) {
+    return subscribeEdgeLive(source, signal, onReady, onLost, onMessage);
+  }
   if (signal.aborted || typeof RTCPeerConnection !== "function") return;
   let retry: number | undefined;
   let active: AbortController | undefined;

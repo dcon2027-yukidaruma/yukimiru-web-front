@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  apiOrigin,
+  readApiOrigin,
+  edgeApiOrigin,
   dashboardEventsUrl,
   deviceId,
   stateLabels,
@@ -104,7 +105,7 @@ async function requestView(
   signal: AbortSignal,
   params: Record<string, string> = {},
 ): Promise<ViewResponse> {
-  const url = new URL("/api/v1/history/view", apiOrigin);
+  const url = new URL("/api/v1/history/view", readApiOrigin);
   url.search = new URLSearchParams({
     device_id: deviceId,
     source,
@@ -359,10 +360,13 @@ export function useHistoryView(source: Source, selection: HistorySelection) {
     const refresh = () => operations.current?.refresh();
     function poll(interval: number) {
       window.clearInterval(timer);
-      timer = window.setInterval(refresh, interval);
+      timer = window.setInterval(
+        refresh,
+        interval + (edgeApiOrigin ? Math.random() * 10_000 : 0),
+      );
     }
     function startEvents() {
-      if (events || typeof EventSource !== "function") return;
+      if (edgeApiOrigin || events || typeof EventSource !== "function") return;
       try {
         events = new EventSource(dashboardEventsUrl(source));
         events.onmessage = (event) => {

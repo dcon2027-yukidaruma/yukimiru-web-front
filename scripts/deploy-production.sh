@@ -19,7 +19,9 @@ case "$1" in
     aws s3 sync out/_next/static/ s3://yukimiru-web-front/assets/_next/static/ --endpoint-url "$endpoint" --no-progress
     ;;
   switch)
-    npx wrangler deploy
+    device_id=${NEXT_PUBLIC_DEVICE_ID:-roof-01}
+    [[ "$device_id" =~ ^[A-Za-z0-9._-]{1,64}$ ]] || exit 64
+    npx wrangler deploy --var "EDGE_DEVICE_ID:$device_id"
     ;;
   *)
     echo "Usage: $0 upload|switch" >&2

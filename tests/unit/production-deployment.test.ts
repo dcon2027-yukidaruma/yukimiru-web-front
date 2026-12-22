@@ -65,7 +65,9 @@ test("publishes B and blocks both a late A and a retry of A before writing to R2
   );
   const release = deploy("switch", b, b);
   expect(release.status).toBe(0);
-  expect(release.stdout.trim()).toBe("npx wrangler deploy");
+  expect(release.stdout.trim()).toBe(
+    "npx wrangler deploy --var EDGE_DEVICE_ID:roof-01",
+  );
 
   for (const attempt of [1, 2]) {
     const stale = deploy("upload", a, b, { attempt });

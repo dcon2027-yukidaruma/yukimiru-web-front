@@ -16,6 +16,7 @@
     "format:check": "prettier --check .",
     "typecheck": "npm run wasm:build && tsc --noEmit",
     "test:unit": "npm run wasm:build && vitest run --coverage",
+    "test:edge": "node scripts/benchmark-edge.mjs --viewers 64 --parallel 16",
     "test:integration": "playwright test --project=integration",
     "test:e2e": "playwright test --project=e2e",
     "test:history": "NEXT_PUBLIC_ENVIRONMENT=production NEXT_PUBLIC_API_URL=http://127.0.0.1:3000 npm run build && playwright test --config playwright.history.config.ts",
@@ -41,9 +42,11 @@
     "@types/react-dom": "19.3.0",
     "@vitest/coverage-v8": "5.1.2",
     "jsdom": "31.3.0",
+    "miniflare": "5.20261216.0",
     "monocart-coverage-reports": "3.3.2",
     "prettier": "3.10.3",
     "typescript": "7.1.2",
+    "undici": "8.14.1",
     "vitest": "5.1.2",
     "wrangler": "4.176.0"
   }
