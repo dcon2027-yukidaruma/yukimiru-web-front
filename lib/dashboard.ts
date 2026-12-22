@@ -34,7 +34,6 @@ export type Dashboard = {
   sensor_states: Record<string, SensorState>;
   history_limited?: boolean;
   history_pending?: boolean;
-  history_revision?: string;
   history_entries?: HistoryEntry[];
   history_latest_entry?: HistoryEntry | null;
 };
@@ -368,6 +367,7 @@ export function hasNewerReading(update: Dashboard, current: Dashboard | null) {
 export function mergeLiveReading(
   dashboard: Dashboard | null,
   update: Dashboard,
+  fullHistory = false,
 ): Dashboard {
   const sample = update.latest;
   if (!sample) return dashboard ?? update;
@@ -390,13 +390,13 @@ export function mergeLiveReading(
     ...metadata,
     server_time: serverTime,
     stale: isMeasurementStale(metadata.latest, serverTime, metadata.stale),
-    history: history.slice(-1000),
+    history: fullHistory ? history : history.slice(-1000),
     history_pending: dashboard?.history_pending,
     history_limited:
       !dashboard?.history_pending &&
       (dashboard?.history_limited ||
         update.history_limited ||
-        history.length > 1000),
+        (!fullHistory && history.length > 1000)),
   };
 }
 
@@ -485,7 +485,6 @@ export async function fetchDashboard(
 type HistoryOptions = {
   previous?: Dashboard;
   onFirstPage?: (data: Dashboard) => void;
-  before?: string;
 };
 
 function isHistoryEntry(value: unknown): value is HistoryEntry {
@@ -499,9 +498,7 @@ function isHistoryEntry(value: unknown): value is HistoryEntry {
 }
 
 function isHistoryEntries(value: unknown): value is HistoryEntry[] {
-  return (
-    Array.isArray(value) && value.length <= 1000 && value.every(isHistoryEntry)
-  );
+  return Array.isArray(value) && value.every(isHistoryEntry);
 }
 
 function entryId(entry: HistoryEntry): string {
@@ -517,6 +514,7 @@ async function fetchHistoryChanges(
 ): Promise<Dashboard | undefined> {
   const syncUrl = new URL(url);
   syncUrl.searchParams.set("sync", "1");
+  syncUrl.searchParams.set("full", "1");
   syncUrl.searchParams.set(
     "revision",
     await historySyncRevision(
@@ -535,6 +533,10 @@ async function fetchHistoryChanges(
     (page.unchanged !== true && !isHistoryEntries(page.entries))
   )
     throw new Error("履歴データの形式が正しくありません。");
+
+  // Older servers return a bounded manifest. Fall back to cursor pages
+  // rather than discarding records outside that manifest.
+  if (page.history_limited) return undefined;
 
   const entries =
     page.unchanged === true
@@ -606,7 +608,6 @@ async function fetchHistoryChanges(
         ? previous.history
         : entries.map((entry) => readings.get(entryId(entry))!),
     history_limited: page.history_limited,
-    history_revision: undefined,
     history_entries: entries,
     history_latest_entry: page.latest_entry,
   };
@@ -623,15 +624,11 @@ export async function fetchHistoryDashboard(
   const invalidPeriod = start && end && start > end;
   const { previous, onFirstPage } = options;
   if (!invalidPeriod) {
-    if (!options.before)
-      url.searchParams.set("revision", previous?.history_revision ?? "");
     if (start) url.searchParams.set("start", start);
     if (end) url.searchParams.set("end", end);
-    if (options.before) url.searchParams.set("before", options.before);
   }
   if (
     !invalidPeriod &&
-    !options.before &&
     globalThis.crypto?.subtle &&
     previous?.device_id === deviceId &&
     previous.source === source &&
@@ -655,7 +652,6 @@ export async function fetchHistoryDashboard(
   let latest: Sample | null = null;
   let serverTime: string | undefined;
   let next: string | null = null;
-  let revision: string | undefined;
 
   function latestStatus() {
     return {
@@ -670,29 +666,21 @@ export async function fetchHistoryDashboard(
       device_id: deviceId,
       source,
       ...latestStatus(),
-      history: invalidPeriod ? [] : history.slice(0, 1000).reverse(),
+      history: invalidPeriod ? [] : history.toReversed(),
       candidates: [],
       sensor_states: {},
-      history_limited:
-        !pending && !invalidPeriod && (next !== null || history.length > 1000),
+      history_limited: false,
       history_pending: pending,
-      history_revision: pending ? undefined : revision,
-      history_entries: pending
-        ? undefined
-        : historyEntries?.slice(0, 1000).toReversed(),
+      history_entries: pending ? undefined : historyEntries?.toReversed(),
       history_latest_entry: pending ? undefined : latestEntry,
     };
   }
 
-  const allowLegacy =
-    !options.before && process.env.NEXT_PUBLIC_ENVIRONMENT !== "production";
+  const allowLegacy = process.env.NEXT_PUBLIC_ENVIRONMENT !== "production";
   do {
     if (next) {
-      url.searchParams.delete("revision");
       url.searchParams.set("cursor", next);
     }
-    const remaining = 1000 - history.length;
-    if (remaining < 100) url.searchParams.set("limit", String(remaining));
     const response = await fetchDashboardJson(
       url,
       signal,
@@ -716,22 +704,10 @@ export async function fetchHistoryDashboard(
         response.headers.get("Date") ??
         undefined;
       recordServerTime(serverTime);
-      if (typeof page.revision === "string") revision = page.revision;
-    }
-    if (page.unchanged === true) {
-      if (!first || invalidPeriod || !previous?.history_revision)
-        throw new Error("履歴データの形式が正しくありません。");
-      if (!start && !end && !options.before) latest = previous.latest;
-      return { ...previous, ...latestStatus() };
     }
     if (
       !Array.isArray(page.samples) ||
-      !page.samples.every(
-        (sample) =>
-          isSample(sample, deviceId, source) &&
-          (!options.before ||
-            compareObservationTimes(sample.observed_at, options.before) < 0),
-      ) ||
+      !page.samples.every((sample) => isSample(sample, deviceId, source)) ||
       (page.next !== null && typeof page.next !== "string")
     ) {
       throw new Error("履歴データの形式が正しくありません。");
@@ -750,6 +726,6 @@ export async function fetchHistoryDashboard(
     if (next) cursors.add(next);
     if (first && next && !previous && !invalidPeriod && !signal.aborted)
       onFirstPage?.(snapshot(true));
-  } while (next && history.length < 1000 && !invalidPeriod);
+  } while (next && !invalidPeriod);
   return snapshot();
 }

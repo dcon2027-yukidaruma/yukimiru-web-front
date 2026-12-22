@@ -513,6 +513,7 @@ h3 {
   stroke-width: 1;
 }
 .plot-line {
+  fill: none;
   stroke: var(--chart);
   stroke-width: 2.5;
   vector-effect: non-scaling-stroke;

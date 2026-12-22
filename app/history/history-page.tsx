@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Button } from "@openameba/spindle-ui/Button";
 import ChevronDown from "@openameba/spindle-ui/Icon/ChevronDown";
 import { Table } from "@openameba/spindle-ui/Table";
@@ -24,7 +24,6 @@ import { useDashboard } from "../../lib/use-dashboard";
 import { useHistoryPage } from "../../lib/use-history-page";
 import { DatePicker } from "./date-picker";
 import { HistoryPagination } from "./history-pagination";
-import { HistoryWindowControls, useHistoryWindow } from "./history-window";
 import styles from "./history.module.css";
 
 const pageSize = 25;
@@ -166,12 +165,12 @@ export function History({
   const [filter, setFilter] = useState<"all" | SensorState>("all");
   const recordsHeading = useRef<HTMLHeadingElement>(null);
   const { resetPage, getPage } = useHistoryPage();
-  const selection = useHistoryWindow(data, start, end, resetPage);
-  const { samples, page, onPageChange, pending } = getPage(
-    selection.current?.history ?? [],
-  );
+  const { samples, page, onPageChange, pending } = getPage(data?.history ?? []);
   const item = series.find(({ id }) => id === selected)!;
-  const points = historyRecords(samples, item.sensor, item.key, start, end);
+  const points = useMemo(
+    () => historyRecords(samples, item.sensor, item.key, start, end),
+    [samples, item, start, end],
+  );
   const filtered = points
     .filter((point) => filter === "all" || point.state === filter)
     .reverse();
@@ -221,7 +220,7 @@ export function History({
             onChange={(value) => {
               setStart(value);
               onPeriodChange?.({ start: value, end });
-              selection.reset();
+              resetPage();
             }}
           />
           <DatePicker
@@ -231,7 +230,7 @@ export function History({
             onChange={(value) => {
               setEnd(value);
               onPeriodChange?.({ start, end: value });
-              selection.reset();
+              resetPage();
             }}
           />
           {(start || end) && (
@@ -242,7 +241,7 @@ export function History({
                 setStart("");
                 setEnd("");
                 onPeriodChange?.({ start: "", end: "" });
-                selection.reset();
+                resetPage();
               }}
             >
               期間を解除
@@ -265,9 +264,6 @@ export function History({
           ) : (
             <LoadingStatus>履歴を読み込んでいます…</LoadingStatus>
           ))}
-        {complete && (
-          <HistoryWindowControls records={points} selection={selection} />
-        )}
         {!invalidPeriod && !error && !complete && <HistoryChartSkeleton />}
         {complete && renderChart()}
       </section>
@@ -279,20 +275,30 @@ export function History({
     const values = points.flatMap((point) =>
       point.value === null ? [] : [point.value],
     );
-    const min = Math.min(...values);
-    const max = Math.max(...values);
+    const min = values.reduce((min, value) => Math.min(min, value), Infinity);
+    const max = values.reduce((max, value) => Math.max(max, value), -Infinity);
     const flat = max === min;
     const extent = max - min;
     const startTime = Date.parse(points[0]?.date ?? "");
     const timeRange = Date.parse(points.at(-1)?.date ?? "") - startTime;
-    function plot(index: number, value: number) {
-      return [
+    const line: string[] = [];
+    const dots: string[] = [];
+    const radius = points.length > 100 ? 1.5 : 4;
+    // Draw the full history with two SVG paths so the number of DOM nodes
+    // does not grow with the number of readings.
+    for (const [index, point] of points.entries()) {
+      if (point.value === null) continue;
+      const x =
         timeRange > 0
-          ? 30 +
-            ((Date.parse(points[index].date) - startTime) / timeRange) * 540
-          : 300,
-        flat ? 90 : 150 - ((value - min) / extent) * 120,
-      ];
+          ? 30 + ((Date.parse(point.date) - startTime) / timeRange) * 540
+          : 300;
+      const y = flat ? 90 : 150 - ((point.value - min) / extent) * 120;
+      const position = `${x.toFixed(2)} ${y.toFixed(2)}`;
+      const connected = index > 0 && points[index - 1].value !== null;
+      line.push(`${connected ? "L" : "M"}${position}`);
+      dots.push(
+        `M${position}m-${radius} 0a${radius} ${radius} 0 1 0 ${radius * 2} 0a${radius} ${radius} 0 1 0 -${radius * 2} 0`,
+      );
     }
 
     return (
@@ -359,34 +365,8 @@ export function History({
                     y2="150"
                     className="grid-line"
                   />
-                  {points.map((point, index) => {
-                    const next = points[index + 1];
-                    if (point.value === null) return null;
-                    const [x, y] = plot(index, point.value);
-                    const [nextX, nextY] =
-                      next?.value != null
-                        ? plot(index + 1, next.value)
-                        : [x, y];
-                    return (
-                      <g key={point.date}>
-                        {next?.value != null && (
-                          <line
-                            x1={x}
-                            y1={y}
-                            x2={nextX}
-                            y2={nextY}
-                            className="plot-line"
-                          />
-                        )}
-                        <circle
-                          cx={x}
-                          cy={y}
-                          r={points.length > 100 ? 1.5 : 4}
-                          className="plot-dot"
-                        />
-                      </g>
-                    );
-                  })}
+                  <path d={line.join(" ")} className="plot-line" />
+                  <path d={dots.join(" ")} className="plot-dot" />
                 </svg>
               </div>
               <div className="time-axis">

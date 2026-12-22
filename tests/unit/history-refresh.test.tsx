@@ -119,9 +119,10 @@ test("initial and periodic SSE refreshes validate 1,000 readings without downloa
   const late = sample(123_500);
   store.put(late);
   act(() => Events.current.refresh());
-  await waitFor(() => expect(result.current.data?.history_limited).toBe(true));
-  expect(result.current.data?.history).toHaveLength(1000);
-  expect(result.current.data?.history[123]).toEqual(late);
+  await waitFor(() => expect(result.current.data?.history).toHaveLength(1001));
+  expect(result.current.data?.history_limited).toBe(false);
+  expect(result.current.data?.history[0]).toEqual(sample(0));
+  expect(result.current.data?.history[124]).toEqual(late);
   expect(result.current.data?.latest).toEqual(previous.at(-1));
   expect(store.get).toHaveBeenCalledTimes(1001);
   expect(store.fetch).toHaveBeenCalledTimes(14);
@@ -146,15 +147,15 @@ test("appends, backfills, replacements and removals synchronize only missing obj
   store.put(replaced);
   store.remove(sample(500_000));
   const updated = await load(first);
-  expect(updated.history).toHaveLength(1000);
-  expect(updated.history[0]).toEqual(sample(1000));
+  expect(updated.history).toHaveLength(1001);
+  expect(updated.history[0]).toEqual(sample(0));
   expect(updated.history).toContainEqual(late);
   expect(updated.history).toContainEqual(replaced);
   expect(updated.history).not.toContainEqual(sample(500_000));
   expect(updated.latest).toEqual(newest);
-  expect(updated.history_limited).toBe(true);
+  expect(updated.history_limited).toBe(false);
   expect(store.get).toHaveBeenCalledTimes(3);
-  expect(store.list).toHaveBeenCalledTimes(1);
+  expect(store.list).toHaveBeenCalledTimes(2);
   expect(store.fetch).toHaveBeenCalledTimes(2);
 
   store.get.mockClear();
@@ -162,7 +163,27 @@ test("appends, backfills, replacements and removals synchronize only missing obj
   const unchanged = await load(updated);
   expect(unchanged.history).toBe(updated.history);
   expect(store.get).not.toHaveBeenCalled();
-  expect(store.list).toHaveBeenCalledTimes(1);
+  expect(store.list).toHaveBeenCalledTimes(2);
+});
+
+test("a legacy limited manifest falls back to complete cursor pages", async () => {
+  const store = historyStore(1001);
+  const load = (previous?: Awaited<ReturnType<typeof fetchHistoryDashboard>>) =>
+    fetchHistoryDashboard("simulation", new AbortController().signal, "", "", {
+      previous,
+    });
+  const first = await load();
+  const realFetch = store.fetch.getMockImplementation()!;
+  store.fetch.mockImplementation(async (url) => {
+    const legacy = new URL(url);
+    legacy.searchParams.delete("full");
+    return realFetch(legacy);
+  });
+  store.put(sample(1_001_000));
+  const updated = await load(first);
+  expect(updated.history).toHaveLength(1002);
+  expect(updated.history[0]).toEqual(sample(0));
+  expect(updated.history.at(-1)).toEqual(sample(1_001_000));
 });
 
 test("the first page remains readable after a later failure, and the retry does not reuse a partial snapshot", async () => {
@@ -244,7 +265,7 @@ test("a notice received between pages rechecks the first page before reusing com
     useDashboard("simulation", { start: "", end: "" }),
   );
   await waitFor(() => expect(result.current.data?.history_pending).toBe(true));
-  expect(result.current.data?.history_revision).toBeUndefined();
+  expect(result.current.data?.history_entries).toBeUndefined();
   store.put(sample(55_500));
   act(() => {
     Events.current.refresh();

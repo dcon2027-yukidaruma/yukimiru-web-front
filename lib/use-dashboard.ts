@@ -86,7 +86,7 @@ export function useDashboard(
     }
 
     function applyReading(dashboard: Dashboard | null, update: Dashboard) {
-      const merged = mergeLiveReading(dashboard, update);
+      const merged = mergeLiveReading(dashboard, update, directHistory);
       if (!directHistory || !update.latest) return merged;
       const date = formatHistoryDate(update.latest.observed_at);
       if ((start && date < start) || (end && date > end)) {

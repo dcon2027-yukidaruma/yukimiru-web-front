@@ -273,10 +273,11 @@ export async function serveHistory(request, url, bucket) {
     );
     const truncated = page.truncated && eligible.length === page.objects.length;
     const range = { newerBoundary: boundary, olderBoundary };
+    const full = sync && url.searchParams.get("full") === "1";
     const window =
       known === null
         ? null
-        : await historyWindow(list, prefix, range, eligible, truncated);
+        : await historyWindow(list, prefix, range, eligible, truncated, full);
     if (sync) {
       const entries = window.objects.map((object) => entry(prefix, object));
       const limited = Boolean(window.truncated);
