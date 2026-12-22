@@ -440,7 +440,14 @@ export function mergeLiveReading(
   };
 }
 
-export const sfuScale = process.env.NEXT_PUBLIC_SFU_SCALE === "1";
+// Coverage builds can exercise both production and compatibility behaviors
+// in a single instrumented bundle. The deployed build uses its build setting.
+export const sfuScale =
+  process.env.NEXT_PUBLIC_SFU_SCALE === "1" ||
+  (process.env.NEXT_PUBLIC_SFU_TEST_OVERRIDE === "1" &&
+    typeof window !== "undefined" &&
+    (window as Window & { __yukimiruSfuScale?: boolean }).__yukimiruSfuScale ===
+      true);
 
 export const apiOrigin =
   process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8080";

@@ -56,8 +56,8 @@ jobs:
       - name: Install wasm-bindgen CLI
         run: bash scripts/install-wasm-bindgen-ci.sh
       - run: npx playwright install --with-deps chromium
-      - run: BROWSER_COVERAGE=1 npm run build
-      - run: npm run test:integration
+      - run: BROWSER_COVERAGE=1 NEXT_PUBLIC_SFU_TEST_OVERRIDE=1 npm run build
+      - run: NEXT_PUBLIC_SFU_TEST_OVERRIDE=1 npm run test:integration
       - name: Verify production SFU scale mode
         env:
           NEXT_PUBLIC_SFU_SCALE: "1"
@@ -119,7 +119,7 @@ jobs:
       - name: Install wasm-bindgen CLI
         run: bash scripts/install-wasm-bindgen-ci.sh
       - run: npx playwright install --with-deps chromium
-      - run: BROWSER_COVERAGE=1 npm run build
+      - run: BROWSER_COVERAGE=1 NEXT_PUBLIC_SFU_TEST_OVERRIDE=1 npm run build
       - name: Start Go, MariaDB, Redis and Traefik
         working-directory: backend
         run: |
@@ -140,7 +140,7 @@ jobs:
             ../emulator/.venv/bin/rpi-emulator simulate --preset "$preset" --json > "$RUNNER_TEMP/reading.json" || test "$?" -eq 1
             ../client/.venv/bin/yukimiru upload --api-url http://127.0.0.1:8080/api/v1/readings --device-id roof-01 --simulation-file "$RUNNER_TEMP/reading.json" --spool "$RUNNER_TEMP/spool.sqlite3"
           done
-      - run: npm run test:e2e
+      - run: NEXT_PUBLIC_SFU_TEST_OVERRIDE=1 npm run test:e2e
       - name: Verify legacy R2 history compatibility with Go and a local test Worker
         run: npm run test:history
         env:

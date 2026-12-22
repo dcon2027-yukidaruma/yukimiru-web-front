@@ -2,23 +2,29 @@ import { expect, test } from "./test";
 import { fixture } from "../fixtures";
 import { weatherFixture } from "../weather-fixture";
 
-const enabled = process.env.NEXT_PUBLIC_SFU_SCALE === "1";
+const enabled =
+  process.env.NEXT_PUBLIC_SFU_SCALE === "1" ||
+  process.env.NEXT_PUBLIC_SFU_TEST_OVERRIDE === "1";
+const source =
+  process.env.NEXT_PUBLIC_ENVIRONMENT === "production"
+    ? "measured"
+    : "simulation";
 
 test("production scale mode displays a compact Realtime SFU frame and reuses the connection", async ({
   page,
 }, testInfo) => {
-  test.skip(!enabled || testInfo.project.name !== "integration");
+  test.skip(!enabled);
   const now = new Date();
   const version = "06fca4400a1b3d45";
-  const initial = {
+  let initial = {
     ...fixture,
-    source: "measured",
+    source,
     candidate_revision: version,
     history: [],
     server_time: now.toISOString(),
     latest: {
       ...fixture.latest!,
-      source: "measured",
+      source,
       observed_at: new Date(now.getTime() - 1000).toISOString(),
       readings: {
         ...fixture.latest!.readings,
@@ -68,11 +74,31 @@ test("production scale mode displays a compact Realtime SFU frame and reuses the
     if (url.pathname.endsWith("/channel"))
       return route.fulfill({
         headers,
-        json: { channelId: 4, channelName: "readings-v2-measured" },
+        json: { channelId: 4, channelName: `readings-v2-${source}` },
       });
     return route.fulfill({ headers, json: { ok: true } });
   });
+  await page.route("**/api/v1/history/view?*", (route) => {
+    const url = new URL(route.request().url());
+    expect(url.searchParams.get("cache")).toBe("1");
+    return route.fulfill({
+      headers,
+      json: {
+        revision: "1",
+        server_time: now.toISOString(),
+        latest_at: initial.latest.observed_at,
+        anchor: null,
+        page: 0,
+        step: 60,
+        reset: true,
+        records: [],
+        buckets: [],
+      },
+    });
+  });
   await page.addInitScript(() => {
+    (window as Window & { __yukimiruSfuScale?: boolean }).__yukimiruSfuScale =
+      true;
     Math.random = () => 0;
     class MockChannel extends EventTarget {
       readyState = "open";
@@ -99,6 +125,9 @@ test("production scale mode displays a compact Realtime SFU frame and reuses the
             }),
           ),
         );
+        window.addEventListener("fixture-sfu-disconnect", () =>
+          channel.dispatchEvent(new Event("close")),
+        );
         return channel;
       }
       close() {}
@@ -110,7 +139,7 @@ test("production scale mode displays a compact Realtime SFU frame and reuses the
   await expect(temperature).toContainText("18.4");
   await expect(page.locator("html")).toHaveAttribute(
     "data-sfu-channel",
-    "readings-v2-measured",
+    `readings-v2-${source}`,
   );
   await expect(page.locator("html")).toHaveAttribute("data-sfu-ready", "true");
   await expect.poll(() => dashboardReads).toBeGreaterThanOrEqual(1);
@@ -156,4 +185,37 @@ test("production scale mode displays a compact Realtime SFU frame and reuses the
   await page.getByRole("link", { name: "概要", exact: true }).click();
   await expect(temperature).toBeVisible();
   expect(sessions).toBe(1);
+  // A heartbeat advertising a missing observation initiates one recovery read.
+  const recovered = {
+    ...latest,
+    observed_at: new Date(now.getTime() + 1000).toISOString(),
+    readings: {
+      ...latest.readings,
+      am2302: {
+        status: "ok",
+        values: { temperature_c: 20.2, humidity_percent: 80 },
+      },
+    },
+  };
+  initial = {
+    ...initial,
+    latest: recovered,
+    server_time: new Date(now.getTime() + 1000).toISOString(),
+  };
+  await page.evaluate(
+    (data) =>
+      window.dispatchEvent(
+        new CustomEvent("fixture-sfu-frame", { detail: JSON.stringify(data) }),
+      ),
+    {
+      type: "heartbeat",
+      observed_at: recovered.observed_at,
+      server_time: initial.server_time,
+    },
+  );
+  await expect(temperature).toContainText("20.2");
+  await page.evaluate(() =>
+    window.dispatchEvent(new Event("fixture-sfu-disconnect")),
+  );
+  await expect(temperature).toContainText("20.2");
 });
