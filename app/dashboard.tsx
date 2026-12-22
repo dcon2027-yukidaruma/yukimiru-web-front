@@ -10,6 +10,7 @@ import type { OutlookRange } from "../lib/weather";
 import {
   type Dashboard,
   type Source,
+  demoSensors,
   distanceCmMetric,
   formatSensorError,
   formatTime,
@@ -107,8 +108,8 @@ function DashboardContent({
             </p>
           )}
           <div className="sensor-grid">
-            {sensors.map((sensor) => {
-              const state = data ? sensorState(data, sensor.id) : null;
+            {(demo ? demoSensors : sensors).map((sensor) => {
+              const state = data ? sensorState(data, sensor.id, !!demo) : null;
               const reading = data?.latest?.readings[sensor.id];
               return (
                 <article key={sensor.id} className="sensor-card">
@@ -135,6 +136,7 @@ function DashboardContent({
                                       data.latest,
                                       sensor.id,
                                       metric.key,
+                                      !!demo,
                                     )
                                   : null,
                                 metric.digits,

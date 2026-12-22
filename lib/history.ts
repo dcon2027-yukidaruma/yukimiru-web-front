@@ -61,7 +61,7 @@ export function historyRecords(
     )
     .map((sample) => {
       const reading = sample.readings[sensor];
-      const value = readValue(sample, sensor, key);
+      const value = readValue(sample, sensor, key, demo);
       let state: SensorState;
       if (!reading || reading.status === "missing") {
         state = "missing";

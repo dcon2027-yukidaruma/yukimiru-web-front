@@ -1,4 +1,4 @@
-import { type Dashboard, type Sample, sensors } from "./dashboard";
+import { type Dashboard, type Sample, demoSensors } from "./dashboard";
 import type { SnowDepthCalibration } from "./snow-depth";
 
 export const demoCalibration: SnowDepthCalibration = {
@@ -35,8 +35,14 @@ export function createDemoDashboard(now: Date): Dashboard {
           status: "ok",
           values: { distance_cm: demoCalibration.referenceDistanceCm - depth },
         },
-        hx711_10kg: { status: "ok", values: { counts: 240000 + index * 2800 } },
-        hx711_5kg: { status: "ok", values: { counts: 120000 + index * 1400 } },
+        hx711_10kg: {
+          status: "ok",
+          values: { load_kg: Math.round(depth * 10) / 100 },
+        },
+        hx711_5kg: {
+          status: "ok",
+          values: { load_kg: Math.round(depth * 5) / 100 },
+        },
         uart: { status: "ok", values: { distance_mm: 1200 - index * 5 } },
         ads1115: {
           status: "ok",
@@ -57,6 +63,6 @@ export function createDemoDashboard(now: Date): Dashboard {
     candidates: [],
     stale: false,
     server_time: now.toISOString(),
-    sensor_states: Object.fromEntries(sensors.map(({ id }) => [id, "ok"])),
+    sensor_states: Object.fromEntries(demoSensors.map(({ id }) => [id, "ok"])),
   };
 }

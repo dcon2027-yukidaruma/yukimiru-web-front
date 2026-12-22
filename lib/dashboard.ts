@@ -162,14 +162,43 @@ export const sensors: Sensor[] = [
   },
 ];
 
-export const series = sensors.flatMap((sensor) =>
-  sensor.metrics.map((metric) => ({
-    ...metric,
-    sensor: sensor.id,
-    id: `${sensor.id}:${metric.key}`,
-    title: `${sensor.name} / ${metric.label}`,
-  })),
-);
+// Sample data includes calibrated loads within the respective cell capacities.
+const loadCellCapacity: Record<string, number> = {
+  hx711_10kg: 10,
+  hx711_5kg: 5,
+};
+
+export const demoSensors: Sensor[] = sensors.map((sensor) => {
+  const capacity = loadCellCapacity[sensor.id];
+  if (capacity === undefined) return sensor;
+  return {
+    ...sensor,
+    note: undefined,
+    metrics: [
+      {
+        key: "load_kg",
+        label: "荷重",
+        unit: "kg",
+        digits: 2,
+        range: [0, capacity],
+      },
+    ],
+  };
+});
+
+function sensorSeries(items: Sensor[]) {
+  return items.flatMap((sensor) =>
+    sensor.metrics.map((metric) => ({
+      ...metric,
+      sensor: sensor.id,
+      id: `${sensor.id}:${metric.key}`,
+      title: `${sensor.name} / ${metric.label}`,
+    })),
+  );
+}
+
+export const series = sensorSeries(sensors);
+export const demoSeries = sensorSeries(demoSensors);
 
 export const sourceLabels: Record<string, string> = {
   measured: "実測",
@@ -196,11 +225,12 @@ export function readValue(
   sample: Sample | null,
   sensor: string,
   key: string,
+  demo = false,
 ): number | null {
   const reading = sample?.readings[sensor];
   if (reading?.status !== "ok" && reading?.status !== "uncalibrated")
     return null;
-  const metric = series.find(
+  const metric = (demo ? demoSeries : series).find(
     (item) => item.sensor === sensor && item.key === key,
   );
   if (!metric) return null;
@@ -219,15 +249,18 @@ export function readValue(
 export function sensorState(
   dashboard: Dashboard,
   sensorId: string,
+  demo = false,
 ): SensorState {
-  const sensor = sensors.find(({ id }) => id === sensorId);
+  const sensor = (demo ? demoSensors : sensors).find(
+    ({ id }) => id === sensorId,
+  );
   if (!sensor || !dashboard.latest?.readings[sensorId]) return "missing";
   const reported = dashboard.sensor_states[sensorId];
   if (reported !== "ok" && reported !== "uncalibrated")
     return reported ?? "missing";
   if (
     sensor.metrics.every(
-      ({ key }) => readValue(dashboard.latest, sensorId, key) === null,
+      ({ key }) => readValue(dashboard.latest, sensorId, key, demo) === null,
     )
   )
     return "missing";
