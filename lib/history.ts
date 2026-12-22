@@ -50,6 +50,7 @@ export function historyRecords(
 ): HistoryRecord[] {
   return samples
     .filter((sample) => {
+      if (!start && !end) return true;
       const day = formatHistoryDate(sample.observed_at);
       return (!start || day >= start) && (!end || day <= end);
     })
