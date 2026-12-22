@@ -29,7 +29,7 @@ function Example({
         value={value}
         onChange={setValue}
       />
-      <button>カレンダーの外</button>
+      <button type="button">カレンダーの外</button>
     </>
   );
 }
