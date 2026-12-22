@@ -146,7 +146,7 @@ export function MeasurementStatus({
   error,
   live = false,
 }: {
-  data: Dashboard | null;
+  data: object | null;
   error: boolean;
   live?: boolean;
 }) {

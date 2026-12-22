@@ -20,6 +20,14 @@ export const test = base.extend<{
           localStorage.setItem("yukimiru-first-visit-tour-v1", "1"),
         );
       }
+      if (testInfo.project.name === "integration") {
+        await page.route("**/api/v1/history/view?*", (route) =>
+          route.fulfill({
+            status: 404,
+            headers: { "Access-Control-Allow-Origin": "*" },
+          }),
+        );
+      }
       await page.coverage.startJSCoverage({ resetOnNavigation: false });
       await use();
       const entries = (await page.coverage.stopJSCoverage()).filter(({ url }) =>

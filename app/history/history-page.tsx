@@ -22,6 +22,11 @@ import {
 } from "../../lib/history";
 import { useDashboard } from "../../lib/use-dashboard";
 import { useHistoryPage } from "../../lib/use-history-page";
+import {
+  useHistoryView,
+  type GraphPoint,
+  type HistorySelection,
+} from "../../lib/history-view";
 import { DatePicker } from "./date-picker";
 import { HistoryPagination } from "./history-pagination";
 import styles from "./history.module.css";
@@ -34,10 +39,72 @@ export function HistoryPage() {
   return (
     <MeasurementPage
       page="history"
+      renderContent={(source, demo) =>
+        demo ? (
+          <HistoryContent source={source} demo={demo} />
+        ) : (
+          <BoundedHistoryContent source={source} />
+        )
+      }
+    />
+  );
+}
+
+// Used when a local or older API only supports the original history contract.
+export function LegacyHistoryPage() {
+  return (
+    <MeasurementPage
+      page="history"
       renderContent={(source, demo) => (
         <HistoryContent source={source} demo={demo} />
       )}
     />
+  );
+}
+
+function BoundedHistoryContent({ source }: { source: Source }) {
+  const [selection, setSelection] = useState<HistorySelection>({
+    metric: series[0].id,
+    start: "",
+    end: "",
+    state: "all",
+  });
+  const view = useHistoryView(source, selection);
+  const initialized = view.initialized;
+  if (view.unsupported) return <HistoryContent source={source} demo={null} />;
+  const data = view.data;
+  const stale =
+    !data?.latest_at ||
+    Date.parse(data.server_time) - Date.parse(data.latest_at) > 10 * 60_000;
+  return (
+    <>
+      <div className="page-heading">
+        <h1>計測の履歴</h1>
+      </div>
+      {(!initialized || view.error) && (
+        <MeasurementStatus data={data} error={view.error} />
+      )}
+      {data && (stale || view.error) && (
+        <p className={styles.stale}>最新データの取得状況を確認してください。</p>
+      )}
+      {!initialized && !view.error && !data && <HistorySkeleton />}
+      {(initialized || data) && (
+        <History
+          data={null}
+          error={view.error}
+          remote={view}
+          onPeriodChange={(period) =>
+            setSelection((previous) => ({ ...previous, ...period }))
+          }
+          onMetricChange={(metric) =>
+            setSelection((previous) => ({ ...previous, metric }))
+          }
+          onFilterChange={(state) =>
+            setSelection((previous) => ({ ...previous, state }))
+          }
+        />
+      )}
+    </>
   );
 }
 
@@ -169,39 +236,67 @@ export function History({
   error = false,
   demo = false,
   onPeriodChange,
+  onMetricChange,
+  onFilterChange,
+  remote,
 }: {
   data: Dashboard | null;
   error?: boolean;
   demo?: boolean;
   onPeriodChange?: (period: Period) => void;
+  onMetricChange?: (metric: string) => void;
+  onFilterChange?: (state: SensorState | "all") => void;
+  remote?: ReturnType<typeof useHistoryView>;
 }) {
   const [selected, setSelected] = useState(series[0].id);
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
   const [filter, setFilter] = useState<"all" | SensorState>("all");
   const recordsHeading = useRef<HTMLHeadingElement>(null);
-  const { resetPage, getPage } = useHistoryPage();
-  const { samples, page, onPageChange, pending } = getPage(data?.history ?? []);
+  const { resetPage: resetLegacyPage, getPage } = useHistoryPage();
+  const legacy = getPage(data?.history ?? []);
+  const { samples } = legacy;
+  const page = remote?.data?.page ?? legacy.page;
+  const onPageChange = remote?.onPageChange ?? legacy.onPageChange;
+  const pending = remote?.pending ?? legacy.pending;
+  const resetPage = resetLegacyPage;
   const item = series.find(({ id }) => id === selected)!;
-  const points = useMemo(
+  const legacyPoints = useMemo(
     () => historyRecords(samples, item.sensor, item.key, start, end, demo),
     [samples, item, start, end, demo],
   );
-  const filtered = points
+  const points: GraphPoint[] = remote
+    ? (remote.data?.buckets.flatMap((bucket) => bucket.points) ?? [])
+    : legacyPoints;
+  const filtered = legacyPoints
     .filter((point) => filter === "all" || point.state === filter)
     .reverse();
-  const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const total = remote
+    ? (remote.data?.buckets.reduce(
+        (sum, bucket) =>
+          sum +
+          (filter === "all" ? bucket.count : (bucket.states[filter] ?? 0)),
+        0,
+      ) ?? 0)
+    : filtered.length;
+  const pages = Math.max(1, Math.ceil(total / pageSize));
   const currentPage = Math.min(page, pages - 1);
   const pageStart = currentPage * pageSize;
-  const visible = filtered.slice(pageStart, pageStart + pageSize);
+  const visible = remote
+    ? (remote.data?.records ?? [])
+    : filtered.slice(pageStart, pageStart + pageSize);
   const invalidPeriod = !!start && !!end && start > end;
-  const complete = data && !invalidPeriod && !data.history_pending;
+  const complete =
+    !invalidPeriod && (remote ? !!remote.data : data && !data.history_pending);
   const [defaultDate] = useState(() =>
-    formatHistoryDate(data?.latest?.observed_at ?? new Date().toISOString()),
+    formatHistoryDate(
+      remote?.data?.latest_at ??
+        data?.latest?.observed_at ??
+        new Date().toISOString(),
+    ),
   );
-  const initialDate = data?.latest
-    ? formatHistoryDate(data.latest.observed_at)
-    : defaultDate;
+  const latestDate = remote?.data?.latest_at ?? data?.latest?.observed_at;
+  const initialDate = latestDate ? formatHistoryDate(latestDate) : defaultDate;
 
   return (
     <div className={styles.history}>
@@ -217,6 +312,7 @@ export function History({
                 value={selected}
                 onChange={(event) => {
                   setSelected(event.target.value);
+                  onMetricChange?.(event.target.value);
                   resetPage();
                 }}
               >
@@ -269,7 +365,7 @@ export function History({
             開始日は終了日以前に設定してください。
           </p>
         )}
-        {!invalidPeriod && !data && !error && (
+        {!invalidPeriod && !(remote ? remote.data : data) && !error && (
           <p role="status">選択した期間の履歴を読み込んでいます…</p>
         )}
         {data?.history_pending &&
@@ -283,7 +379,9 @@ export function History({
         {!invalidPeriod && !error && !complete && <HistoryChartSkeleton />}
         {complete && renderChart()}
       </section>
-      {data && !invalidPeriod && renderRecords()}
+      {(remote ? remote.initialized : data) &&
+        !invalidPeriod &&
+        renderRecords()}
     </div>
   );
 
@@ -291,6 +389,14 @@ export function History({
     const values = points.flatMap((point) =>
       point.value === null ? [] : [point.value],
     );
+    const validCount = remote
+      ? (remote.data?.buckets.reduce((sum, bucket) => sum + bucket.valid, 0) ??
+        0)
+      : values.length;
+    const recordCount = remote
+      ? (remote.data?.buckets.reduce((sum, bucket) => sum + bucket.count, 0) ??
+        0)
+      : points.length;
     const min = values.reduce((min, value) => Math.min(min, value), Infinity);
     const max = values.reduce((max, value) => Math.max(max, value), -Infinity);
     const flat = max === min;
@@ -310,7 +416,8 @@ export function History({
           : 300;
       const y = flat ? 90 : 150 - ((point.value - min) / extent) * 120;
       const position = `${x.toFixed(2)} ${y.toFixed(2)}`;
-      const connected = index > 0 && points[index - 1].value !== null;
+      const connected =
+        index > 0 && points[index - 1].value !== null && !point.break_before;
       line.push(`${connected ? "L" : "M"}${position}`);
       dots.push(
         `M${position}m-${radius} 0a${radius} ${radius} 0 1 0 ${radius * 2} 0a${radius} ${radius} 0 1 0 -${radius * 2} 0`,
@@ -323,14 +430,14 @@ export function History({
           <li>
             有効な計測値
             <strong>
-              {values.length}
+              {validCount}
               <small>件</small>
             </strong>
           </li>
           <li>
             取得できなかった計測値
             <strong>
-              {points.length - values.length}
+              {recordCount - validCount}
               <small>件</small>
             </strong>
           </li>
@@ -412,6 +519,7 @@ export function History({
                 value={filter}
                 onChange={(event) => {
                   setFilter(event.target.value as typeof filter);
+                  onFilterChange?.(event.target.value as typeof filter);
                   resetPage();
                 }}
               >
@@ -426,6 +534,9 @@ export function History({
             </span>
           </label>
         </div>
+        {remote?.loading && (
+          <LoadingStatus>記録を読み込んでいます…</LoadingStatus>
+        )}
         <div className={styles.table}>
           <Table.Frame borderTypes={["horizontal"]} rounded striped>
             <Table.Header>
@@ -464,13 +575,13 @@ export function History({
             <p className="empty">該当する記録がありません。</p>
           )}
         </div>
-        {complete && filtered.length > 0 && (
+        {complete && total > 0 && (
           <HistoryPagination
             page={currentPage}
             pages={pages}
             start={pageStart + 1}
             end={pageStart + visible.length}
-            total={filtered.length}
+            total={total}
             onPageChange={onPageChange}
           />
         )}
@@ -483,7 +594,8 @@ export function History({
               variant="outlined"
               size="medium"
               onClick={() => {
-                resetPage();
+                if (remote) remote.resetPage();
+                else resetPage();
                 recordsHeading.current?.focus();
               }}
             >

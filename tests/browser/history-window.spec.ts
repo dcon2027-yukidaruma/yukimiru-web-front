@@ -13,6 +13,12 @@ test("history refresh downloads only a newly arrived reading", async ({
   let bucket = historyBucket([atMinute(1), atMinute(3)]);
   const reads: string[] = [];
   const requests: URL[] = [];
+  await page.route("**/api/v1/history/view?*", (route) =>
+    route.fulfill({
+      status: 404,
+      headers: { "Access-Control-Allow-Origin": "*" },
+    }),
+  );
   await page.route("**/api/v1/history?*", async (route) => {
     const url = new URL(route.request().url());
     requests.push(url);
@@ -64,6 +70,12 @@ test("a day with 1,440 readings is navigable to midnight on mobile", async ({
 }) => {
   const bucket = historyBucket(
     Array.from({ length: 1440 }, (_, index) => atMinute(index)),
+  );
+  await page.route("**/api/v1/history/view?*", (route) =>
+    route.fulfill({
+      status: 404,
+      headers: { "Access-Control-Allow-Origin": "*" },
+    }),
   );
   await page.route("**/api/v1/history?*", async (route) => {
     const url = new URL(route.request().url());

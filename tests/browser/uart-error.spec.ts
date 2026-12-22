@@ -23,6 +23,12 @@ test("water distance sensor error is explained on the dashboard and in history",
   await page.route("**/api/v1/dashboard?*", (route) =>
     route.fulfill({ json: data }),
   );
+  await page.route("**/api/v1/history/view?*", (route) =>
+    route.fulfill({
+      status: 404,
+      headers: { "Access-Control-Allow-Origin": "*" },
+    }),
+  );
   await page.route("**/api/v1/history?*", (route) =>
     route.fulfill({
       headers: { "Access-Control-Allow-Origin": "*" },
