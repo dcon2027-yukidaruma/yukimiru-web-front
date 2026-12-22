@@ -30,6 +30,7 @@ class Events {
 
 afterEach(() => {
   cleanup();
+  sessionStorage.clear();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
@@ -194,6 +195,7 @@ test("the first page remains readable after a later failure, and the retry does 
   store.fetch
     .mockImplementationOnce(realFetch)
     .mockImplementationOnce(() => second.promise);
+  sessionStorage.setItem("yukimiru-replay-mode", "1");
   render(
     <MeasurementSourceProvider>
       <HistoryPage />

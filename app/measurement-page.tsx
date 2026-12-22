@@ -1,9 +1,17 @@
 "use client";
 
-import { createContext, useContext, useState, type ReactNode } from "react";
+import {
+  createContext,
+  Fragment,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from "react";
 import { UnderlineTab } from "@openameba/spindle-ui/NavigationTab";
 import { InlineNotification } from "@openameba/spindle-ui";
 import type { Dashboard, Source } from "../lib/dashboard";
+import { createDemoDashboard } from "../lib/demo-dashboard";
 import { SiteHeader } from "./site-header";
 import { LoadingStatus } from "./skeleton";
 
@@ -12,9 +20,16 @@ const sourceOptions = [
   { id: "measured", label: "実測" },
 ];
 
+type DemoSelection = { data: Dashboard | null };
+
+const replayPreference = "yukimiru-replay-mode";
+
 const MeasurementSourceContext = createContext<{
   source: Source;
   setSource: (source: Source) => void;
+  replay: boolean;
+  setReplay: (replay: boolean) => void;
+  demoData: Dashboard | null;
 } | null>(null);
 
 export function MeasurementSourceProvider({
@@ -27,8 +42,30 @@ export function MeasurementSourceProvider({
       ? "measured"
       : "simulation",
   );
+  const [replay, setReplay] = useState(false);
+  const [demoData, setDemoData] = useState<Dashboard | null>(null);
+  useEffect(() => {
+    try {
+      setReplay(sessionStorage.getItem(replayPreference) === "1");
+    } catch {
+      // The selection can still be used when browser storage is unavailable.
+    }
+    setDemoData(createDemoDashboard(new Date()));
+  }, []);
+
+  function selectReplay(value: boolean) {
+    setReplay(value);
+    try {
+      sessionStorage.setItem(replayPreference, value ? "1" : "0");
+    } catch {
+      // Keep the in-memory selection.
+    }
+  }
+
   return (
-    <MeasurementSourceContext.Provider value={{ source, setSource }}>
+    <MeasurementSourceContext.Provider
+      value={{ source, setSource, replay, setReplay: selectReplay, demoData }}
+    >
       {children}
     </MeasurementSourceContext.Provider>
   );
@@ -39,11 +76,12 @@ export function MeasurementPage({
   renderContent,
 }: {
   page: "dashboard" | "history";
-  renderContent: (source: Source) => ReactNode;
+  renderContent: (source: Source, demo: DemoSelection | null) => ReactNode;
 }) {
   const selection = useContext(MeasurementSourceContext);
   if (!selection) throw new Error("MeasurementSourceProvider is required");
-  const { source, setSource } = selection;
+  const { source, setSource, replay, setReplay, demoData } = selection;
+  const demo = source === "simulation" && !replay ? { data: demoData } : null;
   return (
     <div className="shell">
       <a className="skip" href="#main">
@@ -71,7 +109,26 @@ export function MeasurementPage({
           role="tabpanel"
           aria-labelledby={source}
         >
-          {renderContent(source)}
+          {source === "simulation" && (
+            <div className="demo-mode">
+              <label>
+                表示データ
+                <select
+                  value={replay ? "replay" : "demo"}
+                  onChange={(event) =>
+                    setReplay(event.target.value === "replay")
+                  }
+                >
+                  <option value="demo">サンプルデータ</option>
+                  <option value="replay">再生データ</option>
+                </select>
+              </label>
+              {!replay && <p>校正済みを想定した架空の計測データです。</p>}
+            </div>
+          )}
+          <Fragment key={demo ? "demo" : source}>
+            {renderContent(source, demo)}
+          </Fragment>
         </div>
         <div
           id={`${source === "measured" ? "simulation" : "measured"}-tabpanel`}
