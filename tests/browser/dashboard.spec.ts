@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./test";
 import { emptyDashboard, fixture } from "../fixtures";
+import { weatherFixture } from "../weather-fixture";
 import type {
   Dashboard,
   Reading,
@@ -708,6 +709,8 @@ test("applies a Realtime DataChannel reading and recovers through SSE after disc
   // Exercise the same subscriber and recovery behavior with a mocked SFU there.
   if (testInfo.project.name === "e2e") await mockEventStream(page);
   await page.addInitScript(() => {
+    // Exercise the upper end of the initial connection spread deterministically.
+    Math.random = () => 0.999;
     class TestChannel extends EventTarget {
       readyState = "open";
       send() {
@@ -773,6 +776,7 @@ test("applies a Realtime DataChannel reading and recovers through SSE after disc
   await expect(page.locator("html")).toHaveAttribute(
     "data-realtime-ready",
     "true",
+    { timeout: 10_000 },
   );
   // The initial HTTP read and the one requested at readiness have completed.
   await expect.poll(() => requests).toBe(2);
@@ -831,4 +835,60 @@ test("applies a Realtime DataChannel reading and recovers through SSE after disc
   );
   await expect(temperature).toContainText("44.4");
   await expect.poll(() => requests).toBeGreaterThan(2);
+});
+
+test("keeps the dashboard usable while Realtime rejects new connections", async ({
+  page,
+}, testInfo) => {
+  await mockEventStream(page);
+  await page.clock.setFixedTime(new Date(weatherFixture.fetched_at!));
+  await page.route("**/api/v1/weather", (route) =>
+    route.fulfill({ json: weatherFixture }),
+  );
+  await page.addInitScript(() => {
+    Math.random = () => 0;
+  });
+  let attempts = 0;
+  await page.route("**/api/v1/realtime/session", (route) => {
+    const headers = {
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Methods": "POST, OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type",
+      "Access-Control-Expose-Headers": "Retry-After",
+      "Retry-After": "12",
+    };
+    if (route.request().method() === "OPTIONS")
+      return route.fulfill({ status: 204, headers });
+    attempts++;
+    return route.fulfill({ status: 429, headers, json: { error: "busy" } });
+  });
+  let snapshot = fixture;
+  await page.route(dashboardRoute, (route) =>
+    route.fulfill({ json: snapshot }),
+  );
+  await page.goto("/");
+  await waitForDashboard(page);
+  await expect.poll(() => attempts).toBe(1);
+  snapshot = {
+    ...fixture,
+    latest: {
+      ...fixture.latest!,
+      readings: {
+        ...fixture.latest!.readings,
+        am2302: {
+          status: "ok",
+          values: { temperature_c: 22.2, humidity_percent: 70 },
+        },
+      },
+    },
+  };
+  await notifyRefresh(page);
+  await expect(page.locator(".feature-shelf dd").first()).toContainText("22.2");
+  expect(attempts).toBe(1);
+  const screenshot = testInfo.outputPath("realtime-overload-fallback.png");
+  await page.screenshot({ path: screenshot, fullPage: true });
+  await testInfo.attach("realtime-overload-fallback", {
+    path: screenshot,
+    contentType: "image/png",
+  });
 });
