@@ -494,9 +494,8 @@ export function History({
       const connected =
         index > 0 && points[index - 1].value !== null && !point.break_before;
       line.push(`${connected ? "L" : "M"}${position}`);
-      dots.push(
-        `M${position}m-${radius} 0a${radius} ${radius} 0 1 0 ${radius * 2} 0a${radius} ${radius} 0 1 0 -${radius * 2} 0`,
-      );
+      // A zero-length segment with a round, non-scaling stroke stays circular.
+      dots.push(`M${position}h0`);
     }
 
     return (
@@ -564,7 +563,11 @@ export function History({
                     className="grid-line"
                   />
                   <path d={line.join(" ")} className="plot-line" />
-                  <path d={dots.join(" ")} className="plot-dot" />
+                  <path
+                    d={dots.join(" ")}
+                    className="plot-dot"
+                    strokeWidth={radius * 2}
+                  />
                 </svg>
               </div>
               <div className="time-axis">
