@@ -39,13 +39,19 @@ test("the date calendar floats on desktop and expands within the mobile page", a
   await expect(start).toBeFocused();
   await expect(start).toHaveText("2026/12/22（火）");
   const clearPeriod = page.getByRole("button", { name: "期間を解除" });
-  const clearBounds = (await clearPeriod.boundingBox())!;
-  for (const control of [start, end, page.getByLabel("グラフの項目")]) {
-    const bounds = (await control.boundingBox())!;
-    expect(clearBounds.y + clearBounds.height / 2).toBeCloseTo(
-      bounds.y + bounds.height / 2,
-      0,
-    );
+  // The data refresh can move the entire filter row between browser calls.
+  const centers = await clearPeriod.evaluate((button) =>
+    Array.from(
+      button.parentElement!.querySelectorAll("select, button"),
+      (control) => {
+        const { y, height } = control.getBoundingClientRect();
+        return y + height / 2;
+      },
+    ),
+  );
+  expect(centers).toHaveLength(4);
+  for (const center of centers.slice(0, 3)) {
+    expect(center).toBeCloseTo(centers[3], 0);
   }
 
   await page.setViewportSize({ width: 390, height: 844 });
@@ -68,9 +74,13 @@ test("the date calendar floats on desktop and expands within the mobile page", a
   ).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(end).toBeFocused();
-  const mobileEnd = (await end.boundingBox())!;
-  const mobileClear = (await clearPeriod.boundingBox())!;
-  expect(mobileClear.y).toBeGreaterThanOrEqual(mobileEnd.y + mobileEnd.height);
+  const { endBottom, clearTop } = await clearPeriod.evaluate((button) => ({
+    endBottom: button
+      .previousElementSibling!.querySelector("button")!
+      .getBoundingClientRect().bottom,
+    clearTop: button.getBoundingClientRect().top,
+  }));
+  expect(clearTop).toBeGreaterThanOrEqual(endBottom);
   await clearPeriod.focus();
   await page.keyboard.press("Enter");
   await expect(clearPeriod).toHaveCount(0);
