@@ -10,7 +10,7 @@ import {
 import { afterEach, expect, test, vi } from "vitest";
 import { History } from "../../app/history/history-page";
 import { fetchHistoryDashboard } from "../../lib/dashboard";
-import worker from "../../worker/index.js";
+import worker from "../history/worker-entry.js";
 import { fixture } from "../fixtures";
 
 import { atMinute, day, historyBucket } from "../history-window-fixture";

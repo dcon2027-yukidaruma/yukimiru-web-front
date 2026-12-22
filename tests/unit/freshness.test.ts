@@ -11,7 +11,7 @@ import {
   calculateSnowDepth,
   type SnowDepthCalibration,
 } from "../../lib/snow-depth";
-import worker from "../../worker/index.js";
+import worker from "../history/worker-entry.js";
 import { fixture } from "../fixtures";
 
 const calibration: SnowDepthCalibration = {

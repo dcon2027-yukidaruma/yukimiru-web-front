@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { fetchDashboard, fetchHistoryDashboard } from "../../lib/dashboard";
-import worker from "../../worker/index.js";
+import worker from "../history/worker-entry.js";
 import { fixture } from "../fixtures";
 
 const prefix = "readings/v1/simulation/cm9vZi0wMQ/";
