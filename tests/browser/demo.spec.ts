@@ -1,6 +1,6 @@
 import { expect, test } from "./test";
 import { emptyDashboard, fixture } from "../fixtures";
-import { weatherFixture } from "../weather-fixture";
+import { unavailableWeather, weatherFixture } from "../weather-fixture";
 
 test.use({ replayMode: false });
 
@@ -8,6 +8,7 @@ test("shows a complete sample demonstration with calibrated roof and sensor hist
   page,
 }, testInfo) => {
   let measurementRequests = 0;
+  let weatherRequests = 0;
   await page.route("**/api/v1/dashboard?*", (route) => {
     measurementRequests++;
     const measured =
@@ -20,9 +21,10 @@ test("shows a complete sample demonstration with calibrated roof and sensor hist
     measurementRequests++;
     return route.fulfill({ status: 404 });
   });
-  await page.route("**/api/v1/weather", (route) =>
-    route.fulfill({ json: weatherFixture }),
-  );
+  await page.route("**/api/v1/weather", (route) => {
+    weatherRequests++;
+    return route.fulfill({ json: unavailableWeather });
+  });
   await page.clock.setFixedTime(new Date(weatherFixture.fetched_at!));
   await page.goto("/");
   const roof = page.getByLabel("屋根雪の3Dモデル");
@@ -45,11 +47,27 @@ test("shows a complete sample demonstration with calibrated roof and sensor hist
       .getByRole("list", { name: "3時間ごとの予想降雪量" })
       .getByRole("listitem"),
   ).toHaveCount(8);
+  const outlook = page.getByRole("region", { name: "降雪・除雪の見通し" });
+  await expect(
+    outlook.getByText("12/21 12:00〜15:00", { exact: true }),
+  ).toBeVisible();
+  expect(weatherRequests).toBe(0);
   await page.screenshot({
     path: testInfo.outputPath("demo-desktop.png"),
     fullPage: true,
   });
 
+  await outlook.getByRole("radio", { name: "7日間" }).click();
+  await expect(
+    outlook
+      .getByRole("list", { name: "日別の降雪と除雪候補" })
+      .getByRole("listitem"),
+  ).toHaveCount(7);
+  await expect(outlook.getByText("候補あり").first()).toBeVisible();
+  await outlook.screenshot({
+    path: testInfo.outputPath("demo-weather-week.png"),
+  });
+  await outlook.getByRole("radio", { name: "24時間" }).click();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ colorScheme: "dark" });
   await expect(roof.getByText("48 cm")).toBeVisible();
@@ -62,9 +80,10 @@ test("shows a complete sample demonstration with calibrated roof and sensor hist
         ),
       ),
   );
-  await page.screenshot({
+  await outlook.screenshot({
     path: testInfo.outputPath("demo-mobile-dark.png"),
   });
+  expect(weatherRequests).toBe(0);
   await page.getByRole("link", { name: "履歴", exact: true }).click();
   await page.getByLabel("グラフの項目").selectOption("hx711_10kg:counts");
   await expect(
@@ -80,6 +99,10 @@ test("shows a complete sample demonstration with calibrated roof and sensor hist
   ).toBeVisible();
   await page.getByRole("link", { name: "概要", exact: true }).click();
   await expect(roof.getByText("判定不可")).toBeVisible();
+  await expect(
+    outlook.getByText(/降雪予測・除雪候補を取得できませんでした/),
+  ).toBeVisible();
+  expect(weatherRequests).toBeGreaterThan(0);
   await page.getByRole("tab", { name: "実測" }).click();
   await expect(page.getByText(/まだ計測データがありません/)).toBeVisible();
   await expect(page.getByLabel("表示データ")).toHaveCount(0);

@@ -9,6 +9,7 @@ import {
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { SnowOutlook } from "../../app/weather-forecast";
+import { createDemoWeather } from "../../lib/demo-weather";
 import {
   fetchWeather,
   formatForecastDate,
@@ -42,6 +43,62 @@ function TestOutlook() {
   const [range, setRange] = useState<OutlookRange>("24h");
   return <SnowOutlook range={range} onRangeChange={setRange} />;
 }
+
+describe("sample weather", () => {
+  test("shows a future daytime removal window in both ranges at every hour of the day", () => {
+    for (let hour = 0; hour < 24; hour++) {
+      for (const minute of [0, 59]) {
+        const now = Date.UTC(2026, 11, 31, hour, minute);
+        const forecast = createDemoWeather(now);
+        expect(forecast.days).toHaveLength(7);
+        expect(forecast.hours).toHaveLength(24);
+        for (const range of ["24h", "7d"] as const) {
+          const outlook = snowOutlook(forecast, now, range);
+          expect(outlook.nextSnow?.snowfall).toBeCloseTo(3.6);
+          const candidate = outlook.windows[0];
+          expect(candidate.start).toBeGreaterThanOrEqual(outlook.nextSnow!.end);
+          expect(candidate.start).toBeGreaterThanOrEqual(now);
+          expect(candidate.end).toBeGreaterThan(candidate.start);
+          expect(
+            new Date(candidate.start + 9 * 3_600_000).getUTCHours(),
+          ).toBeGreaterThanOrEqual(9);
+          expect(
+            new Date(candidate.end + 9 * 3_600_000).getUTCHours(),
+          ).toBeLessThanOrEqual(15);
+        }
+      }
+    }
+  });
+
+  test("uses the sample clock and skips the public forecast request until live weather is selected", async () => {
+    const fetch = vi.fn(async () => response(weatherFixture));
+    vi.stubGlobal("fetch", fetch);
+    const onRangeChange = vi.fn();
+    const sampleAt = weatherFixture.fetched_at;
+    const { rerender } = render(
+      <SnowOutlook
+        range="24h"
+        onRangeChange={onRangeChange}
+        sampleAt={sampleAt}
+      />,
+    );
+    expect(
+      screen.getByText("12/21 12:00〜15:00", { exact: true }),
+    ).toBeTruthy();
+    expect(fetch).not.toHaveBeenCalled();
+    rerender(
+      <SnowOutlook
+        range="7d"
+        onRangeChange={onRangeChange}
+        sampleAt={sampleAt}
+      />,
+    );
+    expect(screen.getAllByText("候補あり").length).toBeGreaterThan(0);
+    expect(fetch).not.toHaveBeenCalled();
+    rerender(<SnowOutlook range="24h" onRangeChange={onRangeChange} />);
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
+  });
+});
 
 describe("weather contract", () => {
   test("validates actual, missing and zero values and continuous hourly forecasts", () => {

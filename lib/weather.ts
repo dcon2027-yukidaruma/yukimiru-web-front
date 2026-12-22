@@ -37,6 +37,12 @@ export type WeatherForecast = {
   later_hours?: WeatherHour[];
 };
 
+// Both the live API and the local sample supply these planning inputs.
+export type OutlookForecast = Pick<
+  WeatherForecast,
+  "status" | "location" | "days" | "hours" | "later_hours"
+>;
+
 const dateFormat = new Intl.DateTimeFormat("ja-JP", {
   timeZone: "Asia/Tokyo",
   month: "numeric",
@@ -130,7 +136,7 @@ function snowPeriod(hours: WeatherHour[]): SnowPeriod {
 }
 
 export function snowOutlook(
-  forecast: WeatherForecast,
+  forecast: OutlookForecast,
   now: number,
   range: OutlookRange,
 ) {
