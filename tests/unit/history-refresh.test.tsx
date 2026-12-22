@@ -8,7 +8,7 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
-import { HistoryPage } from "../../app/history/history-page";
+import { LegacyHistoryPage as HistoryPage } from "../../app/history/history-page";
 import { MeasurementSourceProvider } from "../../app/measurement-page";
 import { fetchHistoryDashboard, type Sample } from "../../lib/dashboard";
 import { useDashboard } from "../../lib/use-dashboard";

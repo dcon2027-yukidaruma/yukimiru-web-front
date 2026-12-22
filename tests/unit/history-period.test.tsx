@@ -7,7 +7,10 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
-import { History, HistoryPage } from "../../app/history/history-page";
+import {
+  History,
+  LegacyHistoryPage as HistoryPage,
+} from "../../app/history/history-page";
 import { MeasurementSourceProvider } from "../../app/measurement-page";
 import type { Sample } from "../../lib/dashboard";
 import { subscribeRealtime } from "../../lib/realtime";

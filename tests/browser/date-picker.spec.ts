@@ -5,6 +5,12 @@ test("the date calendar floats on desktop and expands within the mobile page", a
   page,
 }) => {
   await page.clock.setFixedTime(new Date(fixture.latest!.observed_at));
+  await page.route("**/api/v1/history/view?*", (route) =>
+    route.fulfill({
+      status: 404,
+      headers: { "Access-Control-Allow-Origin": "*" },
+    }),
+  );
   await page.route("**/api/v1/history?*", (route) =>
     route.fulfill({
       headers: { "Access-Control-Allow-Origin": "*" },

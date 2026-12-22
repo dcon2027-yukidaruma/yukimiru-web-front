@@ -9,6 +9,12 @@ test("numbered history pagination supports direct navigation and fits narrow scr
     observed_at: new Date(Date.UTC(2026, 11, 21, 0, index)).toISOString(),
   }));
   const ordered = samples.toReversed();
+  await page.route("**/api/v1/history/view?*", (route) =>
+    route.fulfill({
+      status: 404,
+      headers: { "Access-Control-Allow-Origin": "*" },
+    }),
+  );
   await page.route("**/api/v1/history?*", (route) => {
     const url = new URL(route.request().url());
     const start = Number(url.searchParams.get("cursor") ?? 0);

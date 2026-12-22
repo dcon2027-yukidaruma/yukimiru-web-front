@@ -91,6 +91,12 @@ test("settings anchors and three mobile destinations work in dark mode", async (
 test("navigates to the standalone history page from settings", async ({
   page,
 }) => {
+  await page.route("**/api/v1/history/view?*", (route) =>
+    route.fulfill({
+      status: 404,
+      headers: { "Access-Control-Allow-Origin": "*" },
+    }),
+  );
   await page.route("**/api/v1/dashboard?*", async (route) => {
     await new Promise((resolve) => setTimeout(resolve, 400));
     await route.fulfill({ json: fixture });

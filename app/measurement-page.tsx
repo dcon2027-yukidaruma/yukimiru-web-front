@@ -3,7 +3,7 @@
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { UnderlineTab } from "@openameba/spindle-ui/NavigationTab";
 import { InlineNotification } from "@openameba/spindle-ui";
-import type { Dashboard, Source } from "../lib/dashboard";
+import type { Source } from "../lib/dashboard";
 import { SiteHeader } from "./site-header";
 import { LoadingStatus } from "./skeleton";
 
@@ -89,7 +89,7 @@ export function MeasurementStatus({
   error,
   live = false,
 }: {
-  data: Dashboard | null;
+  data: object | null;
   error: boolean;
   live?: boolean;
 }) {
