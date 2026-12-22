@@ -709,6 +709,8 @@ test("applies a Realtime DataChannel reading and recovers through SSE after disc
   // Exercise the same subscriber and recovery behavior with a mocked SFU there.
   if (testInfo.project.name === "e2e") await mockEventStream(page);
   await page.addInitScript(() => {
+    // Exercise the upper end of the initial connection spread deterministically.
+    Math.random = () => 0.999;
     class TestChannel extends EventTarget {
       readyState = "open";
       send() {
@@ -774,6 +776,7 @@ test("applies a Realtime DataChannel reading and recovers through SSE after disc
   await expect(page.locator("html")).toHaveAttribute(
     "data-realtime-ready",
     "true",
+    { timeout: 10_000 },
   );
   // The initial HTTP read and the one requested at readiness have completed.
   await expect.poll(() => requests).toBe(2);
