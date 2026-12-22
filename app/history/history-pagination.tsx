@@ -1,7 +1,8 @@
 "use client";
 
 import { Fragment, useSyncExternalStore } from "react";
-import { ChevronLeftBold, ChevronRightBold } from "@openameba/spindle-ui/Icon";
+import ChevronLeftBold from "@openameba/spindle-ui/Icon/ChevronLeftBold";
+import ChevronRightBold from "@openameba/spindle-ui/Icon/ChevronRightBold";
 import styles from "./history.module.css";
 
 const compactMediaQuery = "(max-width: 560px)";

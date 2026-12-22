@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { SegmentedControl } from "@openameba/spindle-ui";
+import { SegmentedControl } from "@openameba/spindle-ui/SegmentedControl";
 import { formatValue } from "../lib/dashboard";
 import { createDemoWeather } from "../lib/demo-weather";
 import {

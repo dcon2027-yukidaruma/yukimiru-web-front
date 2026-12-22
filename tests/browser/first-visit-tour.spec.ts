@@ -106,3 +106,26 @@ test("allows manual replay when local storage is unavailable", async ({
   await page.keyboard.press("Escape");
   await expect(replay).toBeFocused();
 });
+
+test("starts the 3D model after the first-visit tour is dismissed", async ({
+  page,
+}) => {
+  const modelRequests: string[] = [];
+  page.on("request", (request) => {
+    if (/roof_renderer_bg\.[a-f0-9]+\.wasm$/.test(request.url())) {
+      modelRequests.push(request.url());
+    }
+  });
+  await page.goto("/");
+  const tour = page.getByRole("region", { name: "ガイドツアー" });
+  const model = page.getByRole("group", { name: /家の3Dモデル/ });
+  await expect(tour).toBeVisible();
+  await tour.getByRole("button", { name: "次へ" }).click();
+  await expect(model).toHaveAttribute("data-render-state", "loading");
+  expect(modelRequests).toHaveLength(0);
+
+  await tour.getByRole("button", { name: "スキップ" }).click();
+  await expect(model).toHaveAttribute("data-render-state", "ready");
+  expect(modelRequests).toHaveLength(1);
+  await expect(model.locator("canvas")).toBeVisible();
+});

@@ -40,24 +40,31 @@ const steps = [
   },
 ];
 
-const TutorialContext = createContext<
-  ((button: HTMLButtonElement) => void) | null
->(null);
+const TutorialContext = createContext<{
+  open: (button: HTMLButtonElement) => void;
+  blocking: boolean;
+} | null>(null);
+
+export function useTutorialBlocking() {
+  return useContext(TutorialContext)?.blocking ?? false;
+}
 
 export function TutorialProvider({ children }: { children: ReactNode }) {
-  const [visible, setVisible] = useState(false);
+  const [visible, setVisible] = useState<boolean | null>(null);
   const opener = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
+      let firstVisit = false;
       try {
         if (localStorage.getItem(storageKey) !== "1") {
           localStorage.setItem(storageKey, "1");
-          setVisible(true);
+          firstVisit = true;
         }
       } catch {
         // A browser that cannot remember the visit still supports manual replay.
       }
+      setVisible((current) => current ?? firstVisit);
     }, 0);
     return () => window.clearTimeout(timer);
   }, []);
@@ -77,7 +84,7 @@ export function TutorialProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <TutorialContext.Provider value={open}>
+    <TutorialContext.Provider value={{ open, blocking: visible !== false }}>
       {children}
       {visible && <Tutorial onDismiss={dismiss} />}
     </TutorialContext.Provider>
@@ -85,13 +92,13 @@ export function TutorialProvider({ children }: { children: ReactNode }) {
 }
 
 export function TutorialTrigger() {
-  const open = useContext(TutorialContext);
-  if (!open) return null;
+  const tutorial = useContext(TutorialContext);
+  if (!tutorial) return null;
   return (
     <button
       type="button"
       className={styles.trigger}
-      onClick={(event) => open(event.currentTarget)}
+      onClick={(event) => tutorial.open(event.currentTarget)}
     >
       使い方
     </button>
