@@ -105,18 +105,22 @@ test("the live first page reuses existing rows and an unchanged poll does not pa
   expect(screen.queryByText(refresh)).toBeNull();
 });
 
-test("keeps evicted records on a full window until a filter change resets the view", () => {
+test("keeps page boundaries when more than 1,000 records arrive", () => {
   const initial = dashboard(1000);
   const { rerender } = render(<History data={initial} />);
   click("40ページ目");
   const oldest = times();
-  const live = mergeLiveReading(initial, { ...fixture, latest: sample(1001) });
+  const live = mergeLiveReading(
+    initial,
+    { ...fixture, latest: sample(1001) },
+    true,
+  );
   rerender(<History data={live} />);
   expect(times()).toEqual(oldest);
   expect(screen.getByText(refresh)).toBeTruthy();
   fireEvent.change(screen.getByLabelText("状態"), { target: { value: "ok" } });
   expect(screen.queryByText(refresh)).toBeNull();
   expect(times()[0]).toBe(sample(1001).observed_at);
-  click("40ページ目");
-  expect(times().at(-1)).toBe(sample(2).observed_at);
+  click("41ページ目");
+  expect(times().at(-1)).toBe(sample(1).observed_at);
 });

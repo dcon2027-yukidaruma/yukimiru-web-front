@@ -92,7 +92,9 @@ test("renders chart and newest records with gap, date, status and metric filters
   const { container } = render(<History data={fixture} />);
   expect(screen.queryByText(/取得済み 4件/)).toBeNull();
   expect(screen.getByRole("img", { name: /計測値グラフ/ })).toBeTruthy();
-  expect(container.querySelectorAll(".plot-line")).toHaveLength(1);
+  expect(
+    container.querySelector(".plot-line")?.getAttribute("d")?.match(/L/g),
+  ).toHaveLength(1);
   const table = within(screen.getByRole("table"));
   expect(table.getAllByRole("row")).toHaveLength(5);
   expect(table.getAllByRole("row")[1].textContent).toContain("09:03:00");
@@ -121,7 +123,9 @@ test("renders chart and newest records with gap, date, status and metric filters
   expect(screen.queryByLabelText("計測の集計")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "期間を解除" }));
   expect(screen.getByRole("button", { name: "開始日 指定なし" })).toBeTruthy();
-  expect(container.querySelectorAll(".plot-dot")).toHaveLength(3);
+  expect(
+    container.querySelector(".plot-dot")?.getAttribute("d")?.match(/M/g),
+  ).toHaveLength(3);
 });
 
 test("paginates newest first and resets filters", () => {

@@ -2,23 +2,30 @@
 // observation uploaded late into a page the client has already displayed.
 export const windowSize = 1000;
 
-export async function historyWindow(list, prefix, range, objects, truncated) {
+export async function historyWindow(
+  list,
+  prefix,
+  range,
+  objects,
+  truncated,
+  full = false,
+) {
   const window = [...objects];
   const { olderBoundary } = range;
   // R2 may truncate a list before its requested limit. At exactly 1,000
   // objects a date filter also needs one lookahead to detect older results.
-  while (truncated && (window.length < windowSize || olderBoundary)) {
+  while (truncated && (full || window.length < windowSize || olderBoundary)) {
     const page = await list({
       prefix,
       startAfter: window.at(-1).key,
-      limit: Math.max(1, windowSize - window.length),
+      limit: full ? windowSize : Math.max(1, windowSize - window.length),
     });
     if (page.truncated && !page.objects.length)
       throw new Error("Empty truncated history");
     const eligible = page.objects.filter(
       ({ key }) => !olderBoundary || key <= olderBoundary,
     );
-    if (window.length === windowSize) {
+    if (!full && window.length === windowSize) {
       truncated = eligible.length > 0;
       break;
     }
