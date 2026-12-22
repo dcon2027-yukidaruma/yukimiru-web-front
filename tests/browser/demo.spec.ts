@@ -27,7 +27,7 @@ test("shows a complete sample demonstration with calibrated roof and sensor hist
   await page.goto("/");
   const roof = page.getByLabel("屋根雪の3Dモデル");
   await expect(roof.getByText("48 cm")).toBeVisible();
-  await expect(roof.getByText("除雪推奨（デモ）")).toBeVisible();
+  await expect(roof.getByText("除雪推奨", { exact: true })).toBeVisible();
   await expect(
     page.locator(".sensor-grid").getByText("正常", { exact: true }),
   ).toHaveCount(7);

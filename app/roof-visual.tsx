@@ -170,7 +170,7 @@ export function RoofVisual({
                 ) : (
                   <span className="badge warning">
                     {demo && depth.status === "available"
-                      ? "除雪推奨（デモ）"
+                      ? "除雪推奨"
                       : "判定不可"}
                   </span>
                 )}
@@ -185,9 +185,7 @@ export function RoofVisual({
                 `差は${formatDistance(10 ** -distanceCmMetric.digits)}未満です。`}
             </p>
           )}
-          {demo ? (
-            <p>積雪が増え、除雪が必要になった状況を再現しています。</p>
-          ) : (
+          {!demo && (
             <p>荷重センサーが未校正のため、除雪の必要性は判定できません。</p>
           )}
         </div>

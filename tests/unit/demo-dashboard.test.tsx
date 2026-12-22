@@ -51,9 +51,9 @@ test("demo shows calibrated snow and history without measurement API requests, t
     </MeasurementSourceProvider>,
   );
   expect(await screen.findByText("48 cm")).toBeTruthy();
-  expect(screen.getByText("除雪推奨（デモ）")).toBeTruthy();
+  expect(screen.getByText("除雪推奨", { exact: true })).toBeTruthy();
   expect(screen.getAllByText("正常", { exact: true })).toHaveLength(7);
-  expect(screen.queryByText(/未校正/)).toBeNull();
+  expect(screen.queryByText(/未校正|状況を再現しています/)).toBeNull();
   expect(fetch).not.toHaveBeenCalled();
   rerender(
     <MeasurementSourceProvider>
