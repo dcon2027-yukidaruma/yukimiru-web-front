@@ -126,3 +126,56 @@ test("history exposes time, state, missing values and pagination on mobile", asy
     390,
   );
 });
+
+test("history dots stay round when the chart is resized", async ({
+  page,
+}, testInfo) => {
+  await page.route("**/api/v1/history/view?*", (route) =>
+    route.fulfill({ status: 404 }),
+  );
+  await page.route("**/api/v1/history?*", (route) =>
+    route.fulfill({
+      json: {
+        samples: [...fixture.history].sort((a, b) =>
+          b.observed_at.localeCompare(a.observed_at),
+        ),
+        next: null,
+        latest: fixture.latest,
+      },
+    }),
+  );
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.goto("/history/");
+  await page.getByRole("tab", { name: "デモ・再生" }).click();
+  const chart = page.getByRole("img", { name: /計測値グラフ/ });
+  await expect(chart).toBeVisible();
+
+  for (const width of [1280, 768, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await chart.scrollIntoViewIfNeeded();
+    const hitTests = await chart.evaluate((svg) => {
+      const line = svg.querySelector<SVGPathElement>(".plot-line")!;
+      const dots = svg.querySelector<SVGPathElement>(".plot-dot")!;
+      const center = line
+        .getPointAtLength(line.getTotalLength())
+        .matrixTransform(line.getScreenCTM()!);
+      const hitsDot = (x: number, y: number) =>
+        document.elementFromPoint(center.x + x, center.y + y) === dots;
+      return {
+        inside: [hitsDot(3, 0), hitsDot(-3, 0), hitsDot(0, 3), hitsDot(0, -3)],
+        outside: [
+          hitsDot(5, 0),
+          hitsDot(-5, 0),
+          hitsDot(0, 5),
+          hitsDot(0, -5),
+          hitsDot(3.5, 3.5),
+        ],
+      };
+    });
+    expect(hitTests.inside).toEqual([true, true, true, true]);
+    expect(hitTests.outside).toEqual([false, false, false, false, false]);
+    await page.locator(".chart").screenshot({
+      path: testInfo.outputPath(`history-round-dots-${width}.png`),
+    });
+  }
+});
