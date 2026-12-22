@@ -1,5 +1,5 @@
 import { useDashboard } from "../../lib/use-dashboard";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { mergeLiveReading, type Source } from "../../lib/dashboard";
 import { subscribeRealtime } from "../../lib/realtime";
@@ -98,7 +98,12 @@ function mockSignaling(channelName?: unknown, data = fixture) {
   return request;
 }
 
+beforeEach(() => {
+  vi.spyOn(Math, "random").mockReturnValue(0);
+});
+
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   FakeEvents.instances = [];
   vi.unstubAllEnvs();
@@ -220,6 +225,60 @@ describe("Realtime DataChannel", () => {
     await vi.waitFor(() => expect(lost).toHaveBeenCalledOnce());
     expect(FakePeer.instances).toHaveLength(0);
     controller.abort();
+  });
+
+  test("spreads initial connections and backs off on capacity errors", async () => {
+    vi.useFakeTimers();
+    vi.mocked(Math.random).mockReturnValue(0.5);
+    vi.stubGlobal("RTCPeerConnection", FakePeer);
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(null, {
+        status: 429,
+        headers: { "Retry-After": "12" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const controller = new AbortController();
+    subscribeRealtime("measured", controller.signal, vi.fn(), vi.fn(), vi.fn());
+    await vi.advanceTimersByTimeAsync(2499);
+    expect(fetchMock).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(14_499);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(16_999);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    controller.abort();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  test("cancels an offered session when negotiation is interrupted", async () => {
+    class WaitingPeer extends FakePeer {
+      iceGatheringState = "gathering";
+    }
+    const fetchMock = mockSignaling();
+    vi.stubGlobal("RTCPeerConnection", WaitingPeer);
+    const controller = new AbortController();
+    subscribeRealtime("measured", controller.signal, vi.fn(), vi.fn(), vi.fn());
+    await vi.waitFor(() => expect(FakePeer.instances).toHaveLength(1));
+    controller.abort();
+    await vi.waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(
+          ([url]) => url.pathname === "/api/v1/realtime/cancel",
+        ),
+      ).toBe(true),
+    );
+    const call = fetchMock.mock.calls.find(
+      ([url]) => url.pathname === "/api/v1/realtime/cancel",
+    )!;
+    expect(JSON.parse(String(call[1].body))).toEqual({ token: "token" });
+    expect(call[1].keepalive).toBe(true);
   });
 
   test("merges retries and delayed observations without regressing latest data", () => {

@@ -3,6 +3,17 @@ import { apiOrigin, deviceId, type Source } from "./dashboard";
 const setupTimeout = 45_000;
 const heartbeatTimeout = 35_000;
 const reconnectDelay = 5_000;
+const maxReconnectDelay = 30_000;
+const initialSpread = 5_000;
+
+function retryDelay(failures: number, retryAfter: number) {
+  const base = Math.min(
+    maxReconnectDelay,
+    reconnectDelay * 2 ** Math.min(failures, 3),
+  );
+  const minimum = Math.max(base, retryAfter);
+  return minimum + Math.random() * Math.min(base, maxReconnectDelay);
+}
 
 function waitFor(
   target: EventTarget,
@@ -34,6 +45,12 @@ function waitFor(
 
 class RealtimeUnavailable extends Error {}
 
+class RealtimeBusy extends Error {
+  constructor(readonly retryAfter: number) {
+    super("Realtime connection capacity reached");
+  }
+}
+
 async function signalRequest<T>(
   operation: string,
   body: object,
@@ -51,6 +68,12 @@ async function signalRequest<T>(
   );
   if (operation === "session" && response.status === 404)
     throw new RealtimeUnavailable();
+  if (response.status === 429) {
+    const seconds = Number(response.headers.get("Retry-After"));
+    throw new RealtimeBusy(
+      Number.isFinite(seconds) ? Math.max(0, Math.min(seconds, 60)) * 1_000 : 0,
+    );
+  }
   if (!response.ok) throw new Error("Realtime signaling failed");
   return (await response.json()) as T;
 }
@@ -62,9 +85,10 @@ export function subscribeRealtime(
   onLost: () => void,
   onMessage: (message: string) => void,
 ) {
-  if (typeof RTCPeerConnection !== "function") return;
+  if (signal.aborted || typeof RTCPeerConnection !== "function") return;
   let retry: number | undefined;
   let active: AbortController | undefined;
+  let failures = 0;
 
   async function connect() {
     if (signal.aborted) return;
@@ -74,6 +98,8 @@ export function subscribeRealtime(
     let peer: RTCPeerConnection | undefined;
     let heartbeat: number | undefined;
     let unavailable = false;
+    let retryAfter = 0;
+    let pendingToken: string | undefined;
     const timer = window.setTimeout(() => controller.abort(), setupTimeout);
     function resetHeartbeat() {
       window.clearTimeout(heartbeat);
@@ -84,6 +110,7 @@ export function subscribeRealtime(
         token: string;
         sessionDescription: RTCSessionDescriptionInit;
       }>("session", { device_id: deviceId, source }, connection);
+      pendingToken = session.token;
       peer = new RTCPeerConnection({
         iceServers: [{ urls: "stun:stun.cloudflare.com:3478" }],
       });
@@ -116,6 +143,7 @@ export function subscribeRealtime(
           channelId: number;
           channelName?: string;
         }>("channel", { token: session.token }, connection);
+      pendingToken = undefined;
       if (!Number.isInteger(channelId) || channelId < 0 || channelId > 65534)
         throw new Error("Invalid DataChannel ID");
       if (typeof channelName !== "string" || !channelName)
@@ -142,6 +170,7 @@ export function subscribeRealtime(
       channel.send("ready");
       window.clearTimeout(timer);
       resetHeartbeat();
+      failures = 0;
       onReady();
       await new Promise<void>((resolve) => {
         if (connection.aborted) resolve();
@@ -150,18 +179,36 @@ export function subscribeRealtime(
       });
     } catch (error) {
       unavailable = error instanceof RealtimeUnavailable;
+      if (error instanceof RealtimeBusy) retryAfter = error.retryAfter;
     } finally {
       controller.abort();
       window.clearTimeout(timer);
       window.clearTimeout(heartbeat);
       peer?.close();
+      if (pendingToken) {
+        // Release the server reservation if ICE negotiation failed or this
+        // page was closed before the subscriber channel could be allocated.
+        void fetch(new URL("/api/v1/realtime/cancel", apiOrigin), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token: pendingToken }),
+          keepalive: true,
+        }).catch(() => {});
+      }
       if (!signal.aborted) {
         onLost();
-        if (!unavailable) retry = window.setTimeout(connect, reconnectDelay);
+        if (!unavailable) {
+          retry = window.setTimeout(connect, retryDelay(failures, retryAfter));
+          failures += 1;
+        }
       }
     }
   }
-  void connect();
+  // SSE/polling keeps the dashboard live while new visitors spread their
+  // signaling requests over several seconds (for example after a QR scan).
+  const delay = Math.random() * initialSpread;
+  if (delay > 0) retry = window.setTimeout(connect, delay);
+  else void connect();
   signal.addEventListener(
     "abort",
     () => {
