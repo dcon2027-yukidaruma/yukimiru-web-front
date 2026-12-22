@@ -39,7 +39,13 @@ export function HistoryPage() {
   return (
     <MeasurementPage
       page="history"
-      renderContent={(source) => <BoundedHistoryContent source={source} />}
+      renderContent={(source, demo) =>
+        demo ? (
+          <HistoryContent source={source} demo={demo} />
+        ) : (
+          <BoundedHistoryContent source={source} />
+        )
+      }
     />
   );
 }
@@ -49,7 +55,9 @@ export function LegacyHistoryPage() {
   return (
     <MeasurementPage
       page="history"
-      renderContent={(source) => <HistoryContent source={source} />}
+      renderContent={(source, demo) => (
+        <HistoryContent source={source} demo={demo} />
+      )}
     />
   );
 }
@@ -63,7 +71,7 @@ function BoundedHistoryContent({ source }: { source: Source }) {
   });
   const view = useHistoryView(source, selection);
   const initialized = view.initialized;
-  if (view.unsupported) return <HistoryContent source={source} />;
+  if (view.unsupported) return <HistoryContent source={source} demo={null} />;
   const data = view.data;
   const stale =
     !data?.latest_at ||
@@ -100,9 +108,16 @@ function BoundedHistoryContent({ source }: { source: Source }) {
   );
 }
 
-function HistoryContent({ source }: { source: Source }) {
+function HistoryContent({
+  source,
+  demo,
+}: {
+  source: Source;
+  demo: { data: Dashboard | null } | null;
+}) {
   const [period, setPeriod] = useState<Period | null>(null);
-  const { data, error } = useDashboard(source, period ?? allDates);
+  const recorded = useDashboard(source, period ?? allDates, !demo);
+  const { data, error } = demo ? { data: demo.data, error: false } : recorded;
   return (
     <>
       <div className="page-heading">
@@ -116,7 +131,12 @@ function HistoryContent({ source }: { source: Source }) {
         <p className={styles.stale}>最新データの取得状況を確認してください。</p>
       )}
       {(data || period) && (
-        <History data={data} error={error} onPeriodChange={setPeriod} />
+        <History
+          data={data}
+          error={error}
+          demo={!!demo}
+          onPeriodChange={demo ? undefined : setPeriod}
+        />
       )}
     </>
   );
@@ -214,6 +234,7 @@ function HistoryChartSkeleton() {
 export function History({
   data,
   error = false,
+  demo = false,
   onPeriodChange,
   onMetricChange,
   onFilterChange,
@@ -221,6 +242,7 @@ export function History({
 }: {
   data: Dashboard | null;
   error?: boolean;
+  demo?: boolean;
   onPeriodChange?: (period: Period) => void;
   onMetricChange?: (metric: string) => void;
   onFilterChange?: (state: SensorState | "all") => void;
@@ -240,8 +262,8 @@ export function History({
   const resetPage = resetLegacyPage;
   const item = series.find(({ id }) => id === selected)!;
   const legacyPoints = useMemo(
-    () => historyRecords(samples, item.sensor, item.key, start, end),
-    [samples, item, start, end],
+    () => historyRecords(samples, item.sensor, item.key, start, end, demo),
+    [samples, item, start, end, demo],
   );
   const points: GraphPoint[] = remote
     ? (remote.data?.buckets.flatMap((bucket) => bucket.points) ?? [])

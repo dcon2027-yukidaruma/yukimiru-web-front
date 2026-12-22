@@ -3,10 +3,18 @@ export { expect } from "@playwright/test";
 export const test = base.extend<{
   browserCoverage: void;
   firstVisitTour: boolean;
+  replayMode: boolean;
 }>({
   firstVisitTour: [false, { option: true }],
+  replayMode: [true, { option: true }],
   browserCoverage: [
-    async ({ page, firstVisitTour }, use, testInfo) => {
+    async ({ page, firstVisitTour, replayMode }, use, testInfo) => {
+      if (replayMode) {
+        await page.addInitScript(() => {
+          if (sessionStorage.getItem("yukimiru-replay-mode") === null)
+            sessionStorage.setItem("yukimiru-replay-mode", "1");
+        });
+      }
       if (!firstVisitTour) {
         await page.addInitScript(() =>
           localStorage.setItem("yukimiru-first-visit-tour-v1", "1"),

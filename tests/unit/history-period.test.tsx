@@ -20,6 +20,7 @@ vi.mock("../../lib/realtime", () => ({ subscribeRealtime: vi.fn() }));
 
 afterEach(() => {
   cleanup();
+  sessionStorage.clear();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   vi.clearAllMocks();
@@ -50,6 +51,7 @@ function renderHistory() {
     });
     return promise;
   });
+  sessionStorage.setItem("yukimiru-replay-mode", "1");
   render(
     <MeasurementSourceProvider>
       <HistoryPage />

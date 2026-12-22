@@ -17,6 +17,7 @@ import { emptyDashboard, fixture } from "../fixtures";
 
 afterEach(() => {
   cleanup();
+  sessionStorage.clear();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
@@ -171,6 +172,7 @@ test("dedicated history page loads through shared measurement source", async () 
         : new Response(JSON.stringify({ ...fixture, stale: true })),
     ),
   );
+  sessionStorage.setItem("yukimiru-replay-mode", "1");
   const { container } = render(
     <MeasurementSourceProvider>
       <HistoryPage />

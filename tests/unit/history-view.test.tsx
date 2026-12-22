@@ -53,6 +53,7 @@ class Events {
 
 afterEach(() => {
   cleanup();
+  sessionStorage.clear();
   vi.unstubAllGlobals();
 });
 
@@ -129,6 +130,7 @@ test("history renders exact aggregates, pages on the server and checks for new a
       return Response.json({ ...full, revision: changed ? "2" : "1" });
     }),
   );
+  sessionStorage.setItem("yukimiru-replay-mode", "1");
   render(
     <MeasurementSourceProvider>
       <HistoryPage />

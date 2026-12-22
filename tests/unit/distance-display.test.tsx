@@ -16,6 +16,7 @@ vi.mock("../../app/weather-forecast", () => ({ SnowOutlook: () => null }));
 
 afterEach(() => {
   cleanup();
+  sessionStorage.clear();
   localStorage.clear();
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -61,6 +62,7 @@ test.each([
       "fetch",
       vi.fn(async () => Response.json({ ...fixture, latest })),
     );
+    sessionStorage.setItem("yukimiru-replay-mode", "1");
     render(
       <MeasurementSourceProvider>
         <DashboardPage />
