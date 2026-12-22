@@ -37,11 +37,13 @@ export function RoofVisual({
   source,
   disconnected,
   demo = false,
+  loadCellsCalibrated = false,
 }: {
   data: Dashboard | null;
   source: Source;
   disconnected: boolean;
   demo?: boolean;
+  loadCellsCalibrated?: boolean;
 }) {
   const tutorialBlocking = useTutorialBlocking();
   const storedCalibration = useRoofCalibration(source);
@@ -189,7 +191,11 @@ export function RoofVisual({
             </p>
           )}
           {!demo && (
-            <p>荷重センサーが未校正のため、除雪の必要性は判定できません。</p>
+            <p>
+              {loadCellsCalibrated
+                ? "荷重から除雪の必要性を判定する基準は設定されていません。"
+                : "荷重センサーが未校正のため、除雪の必要性は判定できません。"}
+            </p>
           )}
         </div>
       </div>
