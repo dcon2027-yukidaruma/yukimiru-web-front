@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { SegmentedControl } from "@openameba/spindle-ui";
 import { formatValue } from "../lib/dashboard";
+import { createDemoWeather } from "../lib/demo-weather";
 import {
   fetchWeather,
   formatForecastDate,
@@ -27,14 +28,19 @@ type Outlook = ReturnType<typeof snowOutlook>;
 export function SnowOutlook({
   range,
   onRangeChange,
+  sampleAt,
 }: {
   range: OutlookRange;
   onRangeChange: (range: OutlookRange) => void;
+  // Undefined means live weather; null means the sample is still loading.
+  sampleAt?: string | null;
 }) {
-  const [forecast, setForecast] = useState<Forecast | null>(null);
-  const [now, setNow] = useState(0);
+  const demo = sampleAt !== undefined;
+  const [liveForecast, setForecast] = useState<Forecast | null>(null);
+  const [liveNow, setNow] = useState(0);
   const [error, setError] = useState(false);
   useEffect(() => {
+    if (demo) return;
     const controller = new AbortController();
     let timeout: number | undefined;
     const clock = window.setInterval(() => setNow(Date.now()), 60_000);
@@ -64,8 +70,14 @@ export function SnowOutlook({
       window.clearTimeout(timeout);
       window.clearInterval(clock);
     };
-  }, []);
+  }, [demo]);
 
+  const now = sampleAt ? Date.parse(sampleAt) : liveNow;
+  const forecast = demo
+    ? sampleAt
+      ? createDemoWeather(now)
+      : null
+    : liveForecast;
   const outlook = forecast ? snowOutlook(forecast, now, range) : null;
 
   return (
@@ -91,7 +103,7 @@ export function SnowOutlook({
           />
         </div>
       </div>
-      {error || forecast?.status === "unavailable" ? (
+      {(!demo && error) || forecast?.status === "unavailable" ? (
         <p className="empty" role="status">
           降雪予測・除雪候補を取得できませんでした。自動で再試行します。
         </p>

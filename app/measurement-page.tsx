@@ -123,7 +123,9 @@ export function MeasurementPage({
                   <option value="replay">再生データ</option>
                 </select>
               </label>
-              {!replay && <p>校正済みを想定した架空の計測データです。</p>}
+              {!replay && (
+                <p>校正済みを想定した架空の計測データと気象予報です。</p>
+              )}
             </div>
           )}
           <Fragment key={demo ? "demo" : source}>

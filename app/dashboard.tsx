@@ -84,7 +84,11 @@ function DashboardContent({
       {(data || loading) && (
         <SnapshotFeature data={data} disconnected={disconnected} />
       )}
-      <SnowOutlook range={range} onRangeChange={onRangeChange} />
+      <SnowOutlook
+        range={range}
+        onRangeChange={onRangeChange}
+        sampleAt={demo ? (demo.data?.server_time ?? null) : undefined}
+      />
       {(data || loading) && (
         <section className="section" aria-labelledby="sensors-heading">
           <div className="section-heading">
