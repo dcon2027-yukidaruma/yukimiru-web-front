@@ -35,7 +35,12 @@ export function SiteHeader({ page }: { page: Page }) {
   return (
     <header className="site-header">
       <div className="site-nav">
-        <Link className="brand" href="/" aria-label="ユキミル 概要">
+        <Link
+          className="brand"
+          href="/"
+          prefetch={false}
+          aria-label="ユキミル 概要"
+        >
           <svg
             className="brand-mark"
             viewBox="0 0 24 24"
@@ -64,6 +69,7 @@ export function SiteHeader({ page }: { page: Page }) {
             <Link
               key={item.page}
               href={item.href}
+              prefetch={false}
               data-tutorial-target={item.page}
               aria-current={page === item.page ? "page" : undefined}
             >

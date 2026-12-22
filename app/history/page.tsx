@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import "@openameba/spindle-ui/Table/Table.css";
 import { HistoryPage } from "./history-page";
 
 export const metadata: Metadata = {

@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { UnderlineTab } from "@openameba/spindle-ui/NavigationTab";
-import { InlineNotification } from "@openameba/spindle-ui";
+import { InlineNotification } from "@openameba/spindle-ui/InlineNotification";
 import type { Dashboard, Source } from "../lib/dashboard";
 import { createDemoDashboard } from "../lib/demo-dashboard";
 import { SiteHeader } from "./site-header";
@@ -50,8 +50,14 @@ export function MeasurementSourceProvider({
     } catch {
       // The selection can still be used when browser storage is unavailable.
     }
-    setDemoData(createDemoDashboard(new Date()));
   }, []);
+
+  // The sample data is only needed when the user selects demo mode.
+  useEffect(() => {
+    if (source === "simulation" && !replay && !demoData) {
+      setDemoData(createDemoDashboard(new Date()));
+    }
+  }, [source, replay, demoData]);
 
   function selectReplay(value: boolean) {
     setReplay(value);

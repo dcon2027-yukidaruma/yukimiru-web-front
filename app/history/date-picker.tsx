@@ -8,7 +8,9 @@ import {
   useState,
   type KeyboardEvent,
 } from "react";
-import { Icon } from "@openameba/spindle-ui";
+import Calendar from "@openameba/spindle-ui/Icon/Calendar";
+import ChevronLeft from "@openameba/spindle-ui/Icon/ChevronLeft";
+import ChevronRight from "@openameba/spindle-ui/Icon/ChevronRight";
 import { formatHistoryDate } from "../../lib/history";
 import styles from "./date-picker.module.css";
 
@@ -256,7 +258,7 @@ export function DatePicker({
         }}
       >
         <span id={id + "-value"}>{value ? displayDay(value) : "指定なし"}</span>
-        <Icon.Calendar aria-hidden="true" focusable="false" />
+        <Calendar aria-hidden="true" focusable="false" />
       </button>
       {open && (
         <div
@@ -276,14 +278,14 @@ export function DatePicker({
                 aria-label="前の月"
                 onClick={() => setActiveDate(monthOffset(activeDate, -1))}
               >
-                <Icon.ChevronLeft aria-hidden="true" focusable="false" />
+                <ChevronLeft aria-hidden="true" focusable="false" />
               </button>
               <button
                 type="button"
                 aria-label="次の月"
                 onClick={() => setActiveDate(monthOffset(activeDate, 1))}
               >
-                <Icon.ChevronRight aria-hidden="true" focusable="false" />
+                <ChevronRight aria-hidden="true" focusable="false" />
               </button>
             </div>
           </div>

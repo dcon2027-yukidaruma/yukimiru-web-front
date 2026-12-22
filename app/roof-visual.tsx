@@ -12,6 +12,7 @@ import { demoCalibration } from "../lib/demo-dashboard";
 import { useRoofCalibration } from "../lib/roof-calibration";
 import { calculateSnowDepth } from "../lib/snow-depth";
 import { roofDepth } from "../lib/roof-scenario";
+import { useTutorialBlocking } from "./first-visit-tour";
 import { RoofCameraControls } from "./roof-camera-controls";
 import type { CameraAction, RoofScene } from "./roof-scene";
 import { LoadingStatus, Skeleton } from "./skeleton";
@@ -42,6 +43,7 @@ export function RoofVisual({
   disconnected: boolean;
   demo?: boolean;
 }) {
+  const tutorialBlocking = useTutorialBlocking();
   const storedCalibration = useRoofCalibration(source);
   const calibration = demo ? demoCalibration : storedCalibration;
   const depth = calculateSnowDepth(data, calibration, disconnected);
@@ -63,7 +65,8 @@ export function RoofVisual({
   );
 
   useEffect(() => {
-    if (scene.current) return;
+    // The guide intercepts model interaction; wait until the controls are usable.
+    if (scene.current || tutorialBlocking) return;
     let disposed = false;
     void Promise.resolve()
       .then(() => {
@@ -89,7 +92,7 @@ export function RoofVisual({
     return () => {
       disposed = true;
     };
-  }, [data]);
+  }, [data, tutorialBlocking]);
 
   useEffect(() => {
     if (status === "ready") scene.current?.view(depthCm);
