@@ -25,6 +25,7 @@ vi.mock("../../app/weather-forecast", () => ({ SnowOutlook: () => null }));
 
 afterEach(() => {
   cleanup();
+  sessionStorage.clear();
   window.history.replaceState(null, "", "/");
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -51,12 +52,14 @@ const response = (value: unknown) =>
     headers: { "Content-Type": "application/json" },
   });
 
-const renderDashboard = () =>
-  render(
+const renderDashboard = () => {
+  sessionStorage.setItem("yukimiru-replay-mode", "1");
+  return render(
     <MeasurementSourceProvider>
       <DashboardPage />
     </MeasurementSourceProvider>,
   );
+};
 
 describe("payload and formatting", () => {
   test("explains water distance sensor errors without exposing raw diagnostics", () => {

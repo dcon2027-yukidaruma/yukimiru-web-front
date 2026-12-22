@@ -30,6 +30,7 @@ function hasMeasurement(data: Dashboard) {
 export function useDashboard(
   source: Source,
   period?: { start: string; end: string },
+  enabled = true,
 ) {
   const directHistory = !!period;
   const start = directHistory ? period.start : "";
@@ -55,6 +56,7 @@ export function useDashboard(
   } | null>(null);
 
   useEffect(() => {
+    if (!enabled) return;
     const { source, directHistory, start, end } = selection;
     if (start && end && start > end) return;
     const controller = new AbortController();
@@ -168,10 +170,11 @@ export function useDashboard(
       window.clearTimeout(liveExpiry?.timer);
       query.current = null;
     };
-  }, [selection]);
+  }, [selection, enabled]);
 
   // The transport survives period changes and always targets the active query.
   useEffect(() => {
+    if (!enabled) return;
     const controller = new AbortController();
     // The server sends a refresh every minute. Allow 30 seconds for delivery.
     const eventSilenceTimeout = 90_000;
@@ -299,7 +302,7 @@ export function useDashboard(
       stopFallback();
       window.clearInterval(reconcile);
     };
-  }, [source]);
+  }, [source, enabled]);
   return {
     data: snapshot?.selection === selection ? snapshot.data : null,
     error: failed === selection,

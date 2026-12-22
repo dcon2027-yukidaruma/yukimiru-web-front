@@ -8,6 +8,7 @@ import {
   type Dashboard,
   type Source,
 } from "../lib/dashboard";
+import { demoCalibration } from "../lib/demo-dashboard";
 import { useRoofCalibration } from "../lib/roof-calibration";
 import { calculateSnowDepth } from "../lib/snow-depth";
 import { roofDepth } from "../lib/roof-scenario";
@@ -34,12 +35,15 @@ export function RoofVisual({
   data,
   source,
   disconnected,
+  demo = false,
 }: {
   data: Dashboard | null;
   source: Source;
   disconnected: boolean;
+  demo?: boolean;
 }) {
-  const calibration = useRoofCalibration(source);
+  const storedCalibration = useRoofCalibration(source);
+  const calibration = demo ? demoCalibration : storedCalibration;
   const depth = calculateSnowDepth(data, calibration, disconnected);
   const { depthCm } = depth;
   const { label: depthLabel, message: depthMessage } = roofDepth(depth);
@@ -161,7 +165,15 @@ export function RoofVisual({
             <div>
               <dt>除雪の必要性</dt>
               <dd>
-                <span className="badge warning">判定不可</span>
+                {loadingData && demo ? (
+                  <Skeleton width="5em" />
+                ) : (
+                  <span className="badge warning">
+                    {demo && depth.status === "available"
+                      ? "除雪推奨"
+                      : "判定不可"}
+                  </span>
+                )}
               </dd>
             </div>
           </dl>
@@ -173,7 +185,9 @@ export function RoofVisual({
                 `差は${formatDistance(10 ** -distanceCmMetric.digits)}未満です。`}
             </p>
           )}
-          <p>荷重センサーが未校正のため、除雪の必要性は判定できません。</p>
+          {!demo && (
+            <p>荷重センサーが未校正のため、除雪の必要性は判定できません。</p>
+          )}
         </div>
       </div>
     </section>

@@ -58,12 +58,14 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  sessionStorage.clear();
   localStorage.clear();
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 
 function mount() {
+  sessionStorage.setItem("yukimiru-replay-mode", "1");
   render(
     <MeasurementSourceProvider>
       <DashboardPage />

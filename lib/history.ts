@@ -47,6 +47,7 @@ export function historyRecords(
   key: string,
   start: string,
   end: string,
+  demo = false,
 ): HistoryRecord[] {
   return samples
     .filter((sample) => {
@@ -75,7 +76,8 @@ export function historyRecords(
         state = "missing";
       } else {
         state =
-          reading.status === "uncalibrated" || calibrationRequired.has(sensor)
+          reading.status === "uncalibrated" ||
+          (!demo && calibrationRequired.has(sensor))
             ? "uncalibrated"
             : "ok";
       }

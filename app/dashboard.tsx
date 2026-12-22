@@ -26,9 +26,10 @@ export function DashboardPage() {
   return (
     <MeasurementPage
       page="dashboard"
-      renderContent={(source) => (
+      renderContent={(source, demo) => (
         <DashboardContent
           source={source}
+          demo={demo}
           range={range}
           onRangeChange={setRange}
         />
@@ -39,14 +40,19 @@ export function DashboardPage() {
 
 function DashboardContent({
   source,
+  demo,
   range,
   onRangeChange,
 }: {
   source: Source;
+  demo: { data: Dashboard | null } | null;
   range: OutlookRange;
   onRangeChange: (range: OutlookRange) => void;
 }) {
-  const { data, error, live } = useDashboard(source);
+  const recorded = useDashboard(source, undefined, !demo);
+  const { data, error, live } = demo
+    ? { data: demo.data, error: false, live: false }
+    : recorded;
   const disconnected = error && !live;
   const loading = !data && !error;
   return (
@@ -55,7 +61,7 @@ function DashboardContent({
         <div>
           <h1>屋根雪のようす</h1>
           <p>
-            最終計測{" "}
+            {demo ? "サンプル日時" : "最終計測"}{" "}
             <strong>
               {loading ? (
                 <Skeleton width="12em" />
@@ -69,7 +75,12 @@ function DashboardContent({
         </div>
       </div>
       <MeasurementStatus data={data} error={error} live={live} />
-      <RoofVisual data={data} source={source} disconnected={disconnected} />
+      <RoofVisual
+        data={data}
+        source={source}
+        disconnected={disconnected}
+        demo={!!demo}
+      />
       {(data || loading) && (
         <SnapshotFeature data={data} disconnected={disconnected} />
       )}
@@ -138,7 +149,9 @@ function DashboardContent({
                       {formatSensorError(sensor.id, reading.error)}
                     </p>
                   )}
-                  {sensor.note && <p className="sensor-note">{sensor.note}</p>}
+                  {sensor.note && !demo && (
+                    <p className="sensor-note">{sensor.note}</p>
+                  )}
                 </article>
               );
             })}

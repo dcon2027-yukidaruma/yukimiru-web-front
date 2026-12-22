@@ -34,14 +34,23 @@ export function HistoryPage() {
   return (
     <MeasurementPage
       page="history"
-      renderContent={(source) => <HistoryContent source={source} />}
+      renderContent={(source, demo) => (
+        <HistoryContent source={source} demo={demo} />
+      )}
     />
   );
 }
 
-function HistoryContent({ source }: { source: Source }) {
+function HistoryContent({
+  source,
+  demo,
+}: {
+  source: Source;
+  demo: { data: Dashboard | null } | null;
+}) {
   const [period, setPeriod] = useState<Period | null>(null);
-  const { data, error } = useDashboard(source, period ?? allDates);
+  const recorded = useDashboard(source, period ?? allDates, !demo);
+  const { data, error } = demo ? { data: demo.data, error: false } : recorded;
   return (
     <>
       <div className="page-heading">
@@ -55,7 +64,12 @@ function HistoryContent({ source }: { source: Source }) {
         <p className={styles.stale}>最新データの取得状況を確認してください。</p>
       )}
       {(data || period) && (
-        <History data={data} error={error} onPeriodChange={setPeriod} />
+        <History
+          data={data}
+          error={error}
+          demo={!!demo}
+          onPeriodChange={demo ? undefined : setPeriod}
+        />
       )}
     </>
   );
@@ -153,10 +167,12 @@ function HistoryChartSkeleton() {
 export function History({
   data,
   error = false,
+  demo = false,
   onPeriodChange,
 }: {
   data: Dashboard | null;
   error?: boolean;
+  demo?: boolean;
   onPeriodChange?: (period: Period) => void;
 }) {
   const [selected, setSelected] = useState(series[0].id);
@@ -168,8 +184,8 @@ export function History({
   const { samples, page, onPageChange, pending } = getPage(data?.history ?? []);
   const item = series.find(({ id }) => id === selected)!;
   const points = useMemo(
-    () => historyRecords(samples, item.sensor, item.key, start, end),
-    [samples, item, start, end],
+    () => historyRecords(samples, item.sensor, item.key, start, end, demo),
+    [samples, item, start, end, demo],
   );
   const filtered = points
     .filter((point) => filter === "all" || point.state === filter)
