@@ -16,6 +16,7 @@ export default defineConfig({
         "app/settings/**/*.tsx",
         "app/weather-forecast.tsx",
         "app/roof-*.{ts,tsx}",
+        "app/load-cell-settings.tsx",
         "worker/**/*.js",
       ],
       exclude: ["lib/generated/**"],

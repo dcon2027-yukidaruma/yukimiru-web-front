@@ -957,6 +957,26 @@ summary {
   height: 20px;
   margin: 0;
 }
+.load-calibration-current {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 12px;
+  margin-bottom: 14px;
+  font-size: 13px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.load-calibration-current strong {
+  color: var(--text);
+}
+.load-calibration-current small {
+  flex-basis: 100%;
+}
+.load-calibration-error {
+  color: var(--error-ink);
+  font-size: 13px;
+}
 .roof-calibration-actions {
   display: flex;
   flex-wrap: wrap;

@@ -6,6 +6,12 @@ import { SnowOutlook } from "./weather-forecast";
 import { MeasurementPage, MeasurementStatus } from "./measurement-page";
 import { Skeleton } from "./skeleton";
 import { useDashboard } from "../lib/use-dashboard";
+import { useMeasuredLoadCalibrations } from "../lib/load-cell-calibration-storage";
+import {
+  calibrationForSensor,
+  calibratedReadingState,
+  loadKg,
+} from "../lib/load-cell-calibration";
 import type { OutlookRange } from "../lib/weather";
 import {
   type Dashboard,
@@ -15,6 +21,7 @@ import {
   formatSensorError,
   formatTime,
   formatValue,
+  loadCellCapacity,
   readValue,
   sensors,
   sensorState,
@@ -51,6 +58,7 @@ function DashboardContent({
   onRangeChange: (range: OutlookRange) => void;
 }) {
   const recorded = useDashboard(source, undefined, !demo);
+  const loadCalibrations = useMeasuredLoadCalibrations(source);
   const { data, error, live } = demo
     ? { data: demo.data, error: false, live: false }
     : recorded;
@@ -81,6 +89,9 @@ function DashboardContent({
         source={source}
         disconnected={disconnected}
         demo={!!demo}
+        loadCellsCalibrated={
+          !!loadCalibrations.hx711_10kg && !!loadCalibrations.hx711_5kg
+        }
       />
       {(data || loading) && (
         <SnapshotFeature data={data} disconnected={disconnected} />
@@ -109,15 +120,39 @@ function DashboardContent({
           )}
           <div className="sensor-grid">
             {(demo ? demoSensors : sensors).map((sensor) => {
-              const state = data ? sensorState(data, sensor.id, !!demo) : null;
+              const rawState = data
+                ? sensorState(data, sensor.id, !!demo)
+                : null;
+              const calibration = calibrationForSensor(
+                loadCalibrations,
+                sensor.id,
+              );
+              const kg =
+                calibration &&
+                (rawState === "ok" || rawState === "uncalibrated")
+                  ? loadKg(
+                      readValue(data?.latest ?? null, sensor.id, "counts"),
+                      calibration,
+                    )
+                  : null;
+              const state =
+                calibration && rawState
+                  ? calibratedReadingState(rawState, kg)
+                  : rawState;
+              const outOfRange =
+                calibration !== null &&
+                kg !== null &&
+                (kg < 0 || kg > loadCellCapacity[calibration.sensorId]);
               const reading = data?.latest?.readings[sensor.id];
               return (
                 <article key={sensor.id} className="sensor-card">
                   <div className="sensor-heading">
                     <h3>{sensor.name}</h3>
                     {state ? (
-                      <span className={`badge ${state}`}>
-                        {stateLabels[state]}
+                      <span
+                        className={`badge ${outOfRange ? "warning" : state}`}
+                      >
+                        {outOfRange ? "範囲外" : stateLabels[state]}
                       </span>
                     ) : (
                       <Skeleton width={56} height={22} />
@@ -126,22 +161,24 @@ function DashboardContent({
                   <dl className="metrics">
                     {sensor.metrics.map((metric) => (
                       <div key={metric.key}>
-                        <dt>{metric.label}</dt>
+                        <dt>{calibration ? "荷重" : metric.label}</dt>
                         <dd>
                           {data ? (
                             <>
                               {formatValue(
-                                state === "ok" || state === "uncalibrated"
-                                  ? readValue(
-                                      data.latest,
-                                      sensor.id,
-                                      metric.key,
-                                      !!demo,
-                                    )
-                                  : null,
-                                metric.digits,
+                                calibration
+                                  ? kg
+                                  : state === "ok" || state === "uncalibrated"
+                                    ? readValue(
+                                        data.latest,
+                                        sensor.id,
+                                        metric.key,
+                                        !!demo,
+                                      )
+                                    : null,
+                                calibration ? 2 : metric.digits,
                               )}{" "}
-                              <span>{metric.unit}</span>
+                              <span>{calibration ? "kg" : metric.unit}</span>
                             </>
                           ) : (
                             <Skeleton width="3em" />
@@ -155,7 +192,10 @@ function DashboardContent({
                       {formatSensorError(sensor.id, reading.error)}
                     </p>
                   )}
-                  {sensor.note && !demo && (
+                  {outOfRange && (
+                    <p className="sensor-note">定格範囲外の換算値です。</p>
+                  )}
+                  {sensor.note && !demo && !calibration && (
                     <p className="sensor-note">{sensor.note}</p>
                   )}
                 </article>

@@ -17,11 +17,20 @@ import {
   type Source,
 } from "../../lib/dashboard";
 import {
+  calibratedHistoryRecord,
   formatHistoryDate,
   formatHistoryTime,
   historyRecords,
 } from "../../lib/history";
 import { useDashboard } from "../../lib/use-dashboard";
+import { useMeasuredLoadCalibrations } from "../../lib/load-cell-calibration-storage";
+import {
+  calibrationForMetric,
+  calibratedStateFilter,
+  emptyLoadCellCalibrations,
+  loadKg,
+  type LoadCellCalibrations,
+} from "../../lib/load-cell-calibration";
 import { useHistoryPage } from "../../lib/use-history-page";
 import {
   useHistoryView,
@@ -70,7 +79,12 @@ function BoundedHistoryContent({ source }: { source: Source }) {
     end: "",
     state: "all",
   });
-  const view = useHistoryView(source, selection);
+  const loadCalibrations = useMeasuredLoadCalibrations(source);
+  const calibration = calibrationForMetric(loadCalibrations, selection.metric);
+  const view = useHistoryView(source, {
+    ...selection,
+    state: calibratedStateFilter(selection.state, calibration),
+  });
   const initialized = view.initialized;
   if (view.unsupported) return <HistoryContent source={source} demo={null} />;
   const data = view.data;
@@ -94,6 +108,7 @@ function BoundedHistoryContent({ source }: { source: Source }) {
           data={null}
           error={view.error}
           remote={view}
+          loadCalibrations={loadCalibrations}
           onPeriodChange={(period) =>
             setSelection((previous) => ({ ...previous, ...period }))
           }
@@ -118,6 +133,7 @@ function HistoryContent({
 }) {
   const [period, setPeriod] = useState<Period | null>(null);
   const recorded = useDashboard(source, period ?? allDates, !demo);
+  const loadCalibrations = useMeasuredLoadCalibrations(source);
   const { data, error } = demo ? { data: demo.data, error: false } : recorded;
   return (
     <>
@@ -136,6 +152,7 @@ function HistoryContent({
           data={data}
           error={error}
           demo={!!demo}
+          loadCalibrations={loadCalibrations}
           onPeriodChange={demo ? undefined : setPeriod}
         />
       )}
@@ -236,6 +253,7 @@ export function History({
   data,
   error = false,
   demo = false,
+  loadCalibrations = emptyLoadCellCalibrations,
   onPeriodChange,
   onMetricChange,
   onFilterChange,
@@ -244,12 +262,35 @@ export function History({
   data: Dashboard | null;
   error?: boolean;
   demo?: boolean;
+  loadCalibrations?: LoadCellCalibrations;
   onPeriodChange?: (period: Period) => void;
   onMetricChange?: (metric: string) => void;
   onFilterChange?: (state: SensorState | "all") => void;
   remote?: ReturnType<typeof useHistoryView>;
 }) {
-  const metrics = demo ? demoSeries : series;
+  const metrics = useMemo(
+    () =>
+      demo
+        ? demoSeries
+        : series.map((metric) => {
+            if (!calibrationForMetric(loadCalibrations, metric.id))
+              return metric;
+            // Preserve the raw metric ID and key for API queries while using the same
+            // calibrated presentation as the sample load cells.
+            const loadMetric = demoSeries.find(
+              ({ sensor, key }) =>
+                sensor === metric.sensor && key === "load_kg",
+            )!;
+            return {
+              ...metric,
+              label: loadMetric.label,
+              title: loadMetric.title,
+              unit: loadMetric.unit,
+              digits: loadMetric.digits,
+            };
+          }),
+    [demo, loadCalibrations],
+  );
   const [selected, setSelected] = useState(metrics[0].id);
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
@@ -263,13 +304,33 @@ export function History({
   const pending = remote?.pending ?? legacy.pending;
   const resetPage = resetLegacyPage;
   const item = metrics.find(({ id }) => id === selected)!;
-  const legacyPoints = useMemo(
-    () => historyRecords(samples, item.sensor, item.key, start, end, demo),
-    [samples, item, start, end, demo],
-  );
+  const calibration = demo
+    ? null
+    : calibrationForMetric(loadCalibrations, item.id);
+  const legacyPoints = useMemo(() => {
+    const records = historyRecords(
+      samples,
+      item.sensor,
+      item.key,
+      start,
+      end,
+      demo,
+    );
+    return calibration
+      ? records.map((record) => calibratedHistoryRecord(record, calibration))
+      : records;
+  }, [samples, item, start, end, demo, calibration]);
+  const remotePoints =
+    remote?.data?.buckets.flatMap((bucket) => bucket.points) ?? [];
   const points: GraphPoint[] = remote
-    ? (remote.data?.buckets.flatMap((bucket) => bucket.points) ?? [])
+    ? calibration
+      ? remotePoints.map((point) => ({
+          ...point,
+          value: loadKg(point.value, calibration),
+        }))
+      : remotePoints
     : legacyPoints;
+  const apiFilter = calibratedStateFilter(filter, calibration);
   const filtered = legacyPoints
     .filter((point) => filter === "all" || point.state === filter)
     .reverse();
@@ -277,15 +338,22 @@ export function History({
     ? (remote.data?.buckets.reduce(
         (sum, bucket) =>
           sum +
-          (filter === "all" ? bucket.count : (bucket.states[filter] ?? 0)),
+          (apiFilter === "all"
+            ? bucket.count
+            : (bucket.states[apiFilter] ?? 0)),
         0,
       ) ?? 0)
     : filtered.length;
   const pages = Math.max(1, Math.ceil(total / pageSize));
   const currentPage = Math.min(page, pages - 1);
   const pageStart = currentPage * pageSize;
+  const remoteRecords = remote?.data?.records ?? [];
   const visible = remote
-    ? (remote.data?.records ?? [])
+    ? calibration
+      ? remoteRecords.map((record) =>
+          calibratedHistoryRecord(record, calibration),
+        )
+      : remoteRecords
     : filtered.slice(pageStart, pageStart + pageSize);
   const invalidPeriod = !!start && !!end && start > end;
   const complete =
@@ -362,6 +430,11 @@ export function History({
             </Button>
           )}
         </div>
+        {calibration && (
+          <p className={styles.stale}>
+            校正前の記録を含め、現在の校正設定で荷重に換算しています。定格範囲外の値も表示します。
+          </p>
+        )}
         {invalidPeriod && (
           <p role="alert" className={styles.stale}>
             開始日は終了日以前に設定してください。
