@@ -1,4 +1,9 @@
 import { readValue, type Sample, type SensorState } from "./dashboard";
+import {
+  calibratedReadingState,
+  loadKg,
+  type LoadCellCalibration,
+} from "./load-cell-calibration";
 
 export type HistoryRecord = {
   date: string;
@@ -6,6 +11,18 @@ export type HistoryRecord = {
   state: SensorState;
   error?: string;
 };
+
+export function calibratedHistoryRecord(
+  record: HistoryRecord,
+  calibration: LoadCellCalibration,
+): HistoryRecord {
+  const value = loadKg(record.value, calibration);
+  return {
+    ...record,
+    value,
+    state: calibratedReadingState(record.state, value),
+  };
+}
 
 const calibrationRequired = new Set([
   "hx711_10kg",

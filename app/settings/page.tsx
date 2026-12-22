@@ -3,6 +3,7 @@ import "@openameba/spindle-ui/Form/InputLabel.css";
 import "@openameba/spindle-ui/Form/InvalidMessage.css";
 import "@openameba/spindle-ui/Form/TextField.css";
 import { DataSources } from "../data-sources";
+import { LoadCellCalibrationSettings } from "../load-cell-settings";
 import { RoofDepthSettings } from "../roof-depth-settings";
 import { SiteHeader } from "../site-header";
 
@@ -31,6 +32,7 @@ export default function SettingsPage() {
             <RoofDepthSettings source="simulation" />
           </div>
         </section>
+        <LoadCellCalibrationSettings />
         <DataSources />
       </main>
     </div>
