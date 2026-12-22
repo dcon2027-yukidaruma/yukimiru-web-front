@@ -2,8 +2,10 @@ import { edgeRoute } from "./edge-routes.js";
 
 const worker = {
   async fetch(request, env, ctx = undefined) {
-    const edge = await edgeRoute(request, env, ctx);
-    if (edge) return edge;
+    if (env.EDGE_ENABLED !== "false") {
+      const edge = await edgeRoute(request, env, ctx);
+      if (edge) return edge;
+    }
     const url = new URL(request.url);
     if (request.method !== "GET" && request.method !== "HEAD")
       return new Response("Method not allowed", {

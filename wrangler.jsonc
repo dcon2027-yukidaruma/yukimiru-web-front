@@ -18,6 +18,7 @@
   "vars": {
     "ORIGIN_API_URL": "https://api.yukimiru.iy0306.com",
     "EDGE_DEVICE_ID": "roof-01",
+    "EDGE_ENABLED": "false",
   },
   "durable_objects": {
     "bindings": [

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { SegmentedControl } from "@openameba/spindle-ui/SegmentedControl";
-import { formatValue } from "../lib/dashboard";
+import { formatValue, sharedLive } from "../lib/dashboard";
 import { createDemoWeather } from "../lib/demo-weather";
 import {
   fetchWeather,
@@ -61,10 +61,15 @@ export function SnowOutlook({
           setError(true);
         }
       } finally {
-        if (!controller.signal.aborted) timeout = window.setTimeout(load, next);
+        if (!controller.signal.aborted)
+          timeout = window.setTimeout(
+            load,
+            next + (sharedLive ? Math.random() * 30_000 : 0),
+          );
       }
     }
-    void load();
+    if (sharedLive) timeout = window.setTimeout(load, Math.random() * 1500);
+    else void load();
     return () => {
       controller.abort();
       window.clearTimeout(timeout);

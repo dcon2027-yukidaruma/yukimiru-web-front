@@ -66,6 +66,13 @@ jobs:
         run: |
           npm run build
           npx playwright test --project=integration --reporter=list tests/browser/edge-live.spec.ts
+      - name: Verify browser direct snapshot streaming
+        env:
+          NEXT_PUBLIC_DIRECT_LIVE: "1"
+          NEXT_PUBLIC_ENVIRONMENT: production
+        run: |
+          npm run build
+          npx playwright test --project=integration --reporter=list tests/browser/direct-live.spec.ts
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -182,7 +189,8 @@ jobs:
         run: npm run build
         env:
           NEXT_PUBLIC_API_URL: https://api.yukimiru.iy0306.com
-          NEXT_PUBLIC_EDGE_API_URL: https://yukimiru.iy0306.com
+          NEXT_PUBLIC_EDGE_API_URL: ${{ vars.NEXT_PUBLIC_EDGE_API_URL }}
+          NEXT_PUBLIC_DIRECT_LIVE: "1"
           NEXT_PUBLIC_DEVICE_ID: ${{ vars.NEXT_PUBLIC_DEVICE_ID }}
           NEXT_PUBLIC_ENVIRONMENT: production
           NEXT_PUBLIC_RELEASE: ${{ github.sha }}
@@ -200,6 +208,7 @@ jobs:
         run: bash scripts/deploy-production.sh upload
       - name: Deploy Worker and Static Assets
         env:
+          NEXT_PUBLIC_EDGE_API_URL: ${{ vars.NEXT_PUBLIC_EDGE_API_URL }}
           NEXT_PUBLIC_DEVICE_ID: ${{ vars.NEXT_PUBLIC_DEVICE_ID }}
           GH_TOKEN: ${{ github.token }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

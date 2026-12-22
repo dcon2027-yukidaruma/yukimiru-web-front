@@ -443,6 +443,8 @@ export const apiOrigin =
   process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8080";
 export const edgeApiOrigin = process.env.NEXT_PUBLIC_EDGE_API_URL || "";
 export const readApiOrigin = edgeApiOrigin || apiOrigin;
+export const directLive = process.env.NEXT_PUBLIC_DIRECT_LIVE === "1";
+export const sharedLive = Boolean(edgeApiOrigin || directLive);
 
 export function isDeviceId(value: unknown): value is string {
   return typeof value === "string" && /^[a-zA-Z0-9._-]{1,64}$/.test(value);
@@ -520,7 +522,10 @@ export async function fetchDashboard(
   includeHistory = false,
 ): Promise<Dashboard> {
   const url = dashboardUrl("/api/v1/dashboard", source);
-  if (!includeHistory) url.searchParams.set("history", "0");
+  if (!includeHistory) {
+    url.searchParams.set("history", "0");
+    if (directLive) url.searchParams.set("cache", "1");
+  }
   const result = await fetchDashboardJson(url, signal, "データ");
   if (result === legacyHistory) throw new Error("データを取得できません。");
   return parseDashboard(result.data, deviceId, source);

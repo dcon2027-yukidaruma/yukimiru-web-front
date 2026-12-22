@@ -5,7 +5,7 @@ import {
   type Dashboard,
   type Source,
   dashboardEventsUrl,
-  edgeApiOrigin,
+  sharedLive,
   deviceId,
   fetchDashboard,
   fetchHistoryDashboard,
@@ -61,6 +61,7 @@ export function useDashboard(
     const { source, directHistory, start, end } = selection;
     if (start && end && start > end) return;
     const controller = new AbortController();
+    let initialTimer: number | undefined;
     let inFlight = false;
     let queued = false;
     let current: Dashboard | null = null;
@@ -121,6 +122,7 @@ export function useDashboard(
     }
 
     async function load() {
+      window.clearTimeout(initialTimer);
       if (controller.signal.aborted) return;
       if (inFlight) {
         queued = true;
@@ -165,8 +167,11 @@ export function useDashboard(
         setSnapshot({ selection, data: current });
       },
     };
-    void load();
+    if (sharedLive)
+      initialTimer = window.setTimeout(load, Math.random() * 1500);
+    else void load();
     return () => {
+      window.clearTimeout(initialTimer);
       controller.abort();
       window.clearTimeout(liveExpiry?.timer);
       query.current = null;
@@ -194,7 +199,7 @@ export function useDashboard(
       if (interval === undefined && !controller.signal.aborted) {
         interval = window.setInterval(
           load,
-          refreshMilliseconds + (edgeApiOrigin ? Math.random() * 10_000 : 0),
+          refreshMilliseconds + (sharedLive ? Math.random() * 10_000 : 0),
         );
       }
     }
@@ -230,7 +235,7 @@ export function useDashboard(
     startFallback();
     function startEvents() {
       if (
-        edgeApiOrigin ||
+        sharedLive ||
         events ||
         typeof EventSource !== "function" ||
         controller.signal.aborted
@@ -276,7 +281,7 @@ export function useDashboard(
         load();
         reconcile = window.setInterval(
           load,
-          60_000 + (edgeApiOrigin ? Math.random() * 10_000 : 0),
+          60_000 + (sharedLive ? Math.random() * 10_000 : 0),
         );
       },
       () => {

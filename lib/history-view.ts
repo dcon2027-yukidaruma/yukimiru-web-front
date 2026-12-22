@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   readApiOrigin,
-  edgeApiOrigin,
+  sharedLive,
   dashboardEventsUrl,
   deviceId,
   stateLabels,
@@ -357,16 +357,18 @@ export function useHistoryView(source: Source, selection: HistorySelection) {
     let timer: number;
     let realtime = false;
     let silence: number | undefined;
+    let liveRefresh: number | undefined;
+    let lastRefresh = 0;
     const refresh = () => operations.current?.refresh();
     function poll(interval: number) {
       window.clearInterval(timer);
       timer = window.setInterval(
         refresh,
-        interval + (edgeApiOrigin ? Math.random() * 10_000 : 0),
+        interval + (sharedLive ? Math.random() * 10_000 : 0),
       );
     }
     function startEvents() {
-      if (edgeApiOrigin || events || typeof EventSource !== "function") return;
+      if (sharedLive || events || typeof EventSource !== "function") return;
       try {
         events = new EventSource(dashboardEventsUrl(source));
         events.onmessage = (event) => {
@@ -402,7 +404,22 @@ export function useHistoryView(source: Source, selection: HistorySelection) {
         refresh();
       },
       () => {
-        if (!controller.signal.aborted) refresh();
+        if (controller.signal.aborted) return;
+        if (!sharedLive) {
+          refresh();
+          return;
+        }
+        // Spread history refreshes and coalesce continuous observation bursts.
+        if (liveRefresh !== undefined) return;
+        const delay = Math.max(0, lastRefresh + 15_000 - Date.now());
+        liveRefresh = window.setTimeout(
+          () => {
+            liveRefresh = undefined;
+            lastRefresh = Date.now();
+            refresh();
+          },
+          delay + Math.random() * 5_000,
+        );
       },
     );
     return () => {
@@ -410,6 +427,7 @@ export function useHistoryView(source: Source, selection: HistorySelection) {
       events?.close();
       window.clearInterval(timer);
       window.clearTimeout(silence);
+      window.clearTimeout(liveRefresh);
     };
   }, [source, unsupported]);
 

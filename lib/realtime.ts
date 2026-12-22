@@ -1,5 +1,12 @@
-import { apiOrigin, deviceId, edgeApiOrigin, type Source } from "./dashboard";
+import {
+  apiOrigin,
+  deviceId,
+  edgeApiOrigin,
+  directLive,
+  type Source,
+} from "./dashboard";
 import { subscribeEdgeLive } from "./edge-live";
+import { subscribeDirectLive } from "./direct-live";
 
 const setupTimeout = 45_000;
 const heartbeatTimeout = 35_000;
@@ -86,6 +93,10 @@ export function subscribeRealtime(
   onLost: () => void,
   onMessage: (message: string) => void,
 ) {
+  if (directLive && !edgeApiOrigin) {
+    subscribeDirectLive(source, signal, onReady, onLost, onMessage);
+    return;
+  }
   if (edgeApiOrigin) {
     return subscribeEdgeLive(source, signal, onReady, onLost, onMessage);
   }

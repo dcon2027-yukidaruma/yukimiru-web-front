@@ -21,7 +21,11 @@ case "$1" in
   switch)
     device_id=${NEXT_PUBLIC_DEVICE_ID:-roof-01}
     [[ "$device_id" =~ ^[A-Za-z0-9._-]{1,64}$ ]] || exit 64
-    npx wrangler deploy --var "EDGE_DEVICE_ID:$device_id"
+    edge_enabled=false
+    if [[ "${NEXT_PUBLIC_EDGE_API_URL:-}" == "https://yukimiru.iy0306.com" ]]; then
+      edge_enabled=true
+    fi
+    npx wrangler deploy --var "EDGE_DEVICE_ID:$device_id" --var "EDGE_ENABLED:$edge_enabled"
     ;;
   *)
     echo "Usage: $0 upload|switch" >&2
