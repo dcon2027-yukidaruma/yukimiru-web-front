@@ -29,6 +29,7 @@ export type Dashboard = {
   latest: Sample | null;
   history: Sample[];
   candidates: Candidate[];
+  candidate_revision?: string;
   stale: boolean;
   server_time?: string;
   sensor_states: Record<string, SensorState>;
@@ -384,7 +385,7 @@ export function parseDashboard(
   return stale === data.stale ? data : { ...data, stale };
 }
 
-function compareObservationTimes(left: string, right: string) {
+export function compareObservationTimes(left: string, right: string) {
   // Date.parse only retains milliseconds; the API preserves microseconds.
   const fraction = (value: string) =>
     Number((value.match(/\.(\d+)/)?.[1] ?? "").padEnd(9, "0").slice(3, 9));
@@ -439,6 +440,8 @@ export function mergeLiveReading(
   };
 }
 
+export const sfuScale = process.env.NEXT_PUBLIC_SFU_SCALE === "1";
+
 export const apiOrigin =
   process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8080";
 
@@ -455,6 +458,8 @@ if (!isDeviceId(deviceId))
 function dashboardUrl(path: string, source: Source): URL {
   const url = new URL(path, apiOrigin);
   url.search = new URLSearchParams({ device_id: deviceId, source }).toString();
+  if (sfuScale && path === "/api/v1/history")
+    url.searchParams.set("cache", "1");
   return url;
 }
 
@@ -515,7 +520,10 @@ export async function fetchDashboard(
   includeHistory = false,
 ): Promise<Dashboard> {
   const url = dashboardUrl("/api/v1/dashboard", source);
-  if (!includeHistory) url.searchParams.set("history", "0");
+  if (!includeHistory) {
+    url.searchParams.set("history", "0");
+    if (sfuScale) url.searchParams.set("cache", "1");
+  }
   const result = await fetchDashboardJson(url, signal, "データ");
   if (result === legacyHistory) throw new Error("データを取得できません。");
   return parseDashboard(result.data, deviceId, source);
