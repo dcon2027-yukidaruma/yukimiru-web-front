@@ -7,6 +7,7 @@ import { Table } from "@openameba/spindle-ui/Table";
 import { MeasurementPage, MeasurementStatus } from "../measurement-page";
 import { LoadingStatus, Skeleton } from "../skeleton";
 import {
+  demoSeries,
   formatSensorError,
   formatValue,
   series,
@@ -248,7 +249,8 @@ export function History({
   onFilterChange?: (state: SensorState | "all") => void;
   remote?: ReturnType<typeof useHistoryView>;
 }) {
-  const [selected, setSelected] = useState(series[0].id);
+  const metrics = demo ? demoSeries : series;
+  const [selected, setSelected] = useState(metrics[0].id);
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
   const [filter, setFilter] = useState<"all" | SensorState>("all");
@@ -260,7 +262,7 @@ export function History({
   const onPageChange = remote?.onPageChange ?? legacy.onPageChange;
   const pending = remote?.pending ?? legacy.pending;
   const resetPage = resetLegacyPage;
-  const item = series.find(({ id }) => id === selected)!;
+  const item = metrics.find(({ id }) => id === selected)!;
   const legacyPoints = useMemo(
     () => historyRecords(samples, item.sensor, item.key, start, end, demo),
     [samples, item, start, end, demo],
@@ -316,7 +318,7 @@ export function History({
                   resetPage();
                 }}
               >
-                {series.map((metric) => (
+                {metrics.map((metric) => (
                   <option key={metric.id} value={metric.id}>
                     {metric.title}
                   </option>
