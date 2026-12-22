@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import worker from "../../worker/index.js";
+import worker from "../history/worker-entry.js";
 import { fixture } from "../fixtures";
 
 const key = "readings/v1/simulation/cm9vZi0wMQ/09221574225474775807.json";

@@ -12,7 +12,7 @@ import { HistoryPage } from "../../app/history/history-page";
 import { MeasurementSourceProvider } from "../../app/measurement-page";
 import { fetchHistoryDashboard, type Sample } from "../../lib/dashboard";
 import { useDashboard } from "../../lib/use-dashboard";
-import worker from "../../worker/index.js";
+import worker from "../history/worker-entry.js";
 import { fixture } from "../fixtures";
 
 class Events {

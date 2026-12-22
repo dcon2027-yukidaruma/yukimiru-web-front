@@ -1,4 +1,4 @@
-import worker from "../../worker/index.js";
+import worker from "../history/worker-entry.js";
 import { atMinute, historyBucket } from "../history-window-fixture";
 import { expect, test } from "./test";
 

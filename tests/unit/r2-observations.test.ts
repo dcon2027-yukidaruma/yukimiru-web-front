@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import worker from "../../worker/index.js";
+import worker from "../history/worker-entry.js";
 import observations from "../r2-observations.json";
 
 // Same vectors as yukimiru-web-sv/internal/cloudflare/testdata/r2-observations.json.

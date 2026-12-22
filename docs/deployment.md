@@ -1,10 +1,10 @@
 # 本番配信
 
-フロントエンドはNext.jsの静的エクスポートをWorkers Static Assetsとして配備します。通常の静的ファイルはWorkerの呼び出しやR2操作を消費せずに配信されます。APIと履歴はWorkerが処理します。
+フロントエンドはNext.jsの静的エクスポートをWorkers Static Assetsとして配備します。通常の静的ファイルはWorkerの呼び出しやR2操作を消費せずに配信されます。APIと履歴はブラウザーから本番のGo APIへ直接リクエストします。
 
-履歴ページは`GET /api/v1/history`から履歴を取得し、Realtime SFUとWebRTC DataChannelで受信した新しい計測を合成します。本番Workerの`HISTORY_BACKEND=mariadb`ではAPIサーバーに履歴リクエストを転送します。APIが現在の保存先をR2と明示した応答を返す移行期間中は`READINGS`バインディングから取得します。MariaDBのエラー時はエラーをそのまま表示します。バックエンドの切り替えは[APIの本番運用手順](https://github.com/dcon2027-yukidaruma/yukimiru-web-sv/blob/main/docs/production.md)を参照してください。
+履歴ページは`GET /api/v1/history`から履歴を取得し、Realtime SFUとWebRTC DataChannelで受信した新しい計測を合成します。本番ではMariaDBの履歴APIを使用します。バックエンドの運用は[APIの本番運用手順](https://github.com/dcon2027-yukidaruma/yukimiru-web-sv/blob/main/docs/production.md)を参照してください。
 
-履歴APIは`device_id`、`source`、任意の`start`・`end`（日本時間の日付）を受け付けます。1回の取得は最大100件（`limit`で1〜100件を指定可能）、容量は4MiBを目安に制限し、続きがある場合は`next`を返します。次のページは`next`の値を`cursor`に指定して取得します。R2オブジェクトはETag付きのキーでエッジキャッシュを利用します。
+履歴APIは`device_id`、`source`、任意の`start`・`end`（日本時間の日付）を受け付けます。1回の取得は最大100件（`limit`で1〜100件を指定可能）、容量は4MiBを目安に制限し、続きがある場合は`next`を返します。次のページは`next`の値を`cursor`に指定して取得します。履歴のキャッシュと更新判定はGo APIが管理します。
 
 初回取得後は差分同期を使用します。初回の履歴とともに各計測のキー末尾・ETag（`entries`）を保持し、`sync=1&full=1`と選択期間の全件のリビジョンを送信します。保存先の履歴一覧から変更を判定し、変更のない範囲は`unchanged`を返します。ブラウザーは未取得またはETagの変わったキーだけを`keys`（カンマ区切り、最大100件）で取得し、遅れて到着した計測や表示範囲から外れた記録も反映します。
 
@@ -15,7 +15,7 @@
 以下のリソースを用意します。
 
 - R2のプライベートバケット`yukimiru-web-front`（旧ページ向けのハッシュ付き資産のフォールバック）
-- Worker`yukimiru-web-front`とカスタムドメイン`yukimiru.iy0306.com`、`api.yukimiru.iy0306.com`（Wranglerによる配備時に設定します）
+- Worker`yukimiru-web-front`とカスタムドメイン`yukimiru.iy0306.com`（Wranglerによる配備時に設定します）
 - GitHub Actionsの`production`環境（`main`ブランチに限定）
 
 GitHub Actionsの変数・環境シークレットには以下を設定します。
@@ -36,7 +36,7 @@ GitHub Actionsの変数・環境シークレットには以下を設定します
 
 機器別のライブ配信に移行する際は、先に`POST /api/v1/realtime/session`で`device_id`を受け付けるAPIを配備します。旧APIはこの要求を拒否するため、更新にはSSEまたは定期取得が使われます。
 
-本番APIは`https://api.yukimiru.iy0306.com`を使用し、CORSで`https://yukimiru.iy0306.com`からのアクセスを許可する必要があります。CloudflareのUniversal SSLでは多階層のAPIドメインをカバーできないため、APIドメインもWorkerのカスタムドメインとして設定します。WorkerはAPIホストへのリクエストだけを、Cloudflare Tunnelの第一階層のホスト`https://api-yukimiru.iy0306.com`に転送します。メソッド、パス、クエリ、ボディ、認証ヘッダーとCORS関連ヘッダーを維持し、応答をキャッシュしません。TunnelのオリジンへのHostヘッダーは`api.yukimiru.iy0306.com`に設定し、サーバー側のTraefikが処理します。
+本番APIは`https://api.yukimiru.iy0306.com`を使用し、CORSで`https://yukimiru.iy0306.com`からのアクセスを許可する必要があります。APIドメインはDNSのみのAレコードで本番VMの公開IPv4アドレスに向けます。HTTPSと証明書の更新はTraefikが担います。WorkerのカスタムドメインにAPIドメインを追加する必要はありません。
 
 ## 配信と復旧
 
@@ -54,17 +54,6 @@ Workerの切り替えはCloudflareのエッジに順次反映されるため、�
 
 ### 履歴APIの503を調べる
 
-履歴APIは応答ごとに1件の構造化ログを[Workers Logs](https://developers.cloudflare.com/workers/observability/logs/workers-logs/)に出力します。複数の読み出しが並行して失敗した場合は、最初に検出した原因を記録します。R2のキー、計測本文、認証情報、例外のメッセージは出力しません。`wrangler.jsonc`では呼び出しログを無効にし、カーソルを含むクエリ文字列をマスクします。
+本番VMのTraefikアクセスログとGo APIのログを確認します。`/healthz`で接続とTLSを確認し、履歴の503が続く場合はMariaDBの疎通とバックエンドのログを調べます。詳細は[APIの本番運用手順](https://github.com/dcon2027-yukidaruma/yukimiru-web-sv/blob/main/docs/production.md)を参照してください。
 
-1. Cloudflareの「Workers & Pages」で`yukimiru-web-front`の「Observability」を開きます。Query Builderで調査期間を指定し、`event`が`history_request`のログに絞ります。
-2. `status`別に件数を集計します。空の履歴を含む正常応答は200、入力不正は400、メソッド不正は405です。503に絞って`stage`と`reason`別に件数を集計し、下表に従って調べます。
-3. 個別の問い合わせでは発生時刻と応答の[`CF-Ray`](https://developers.cloudflare.com/fundamentals/reference/http-headers/#cf-ray)を確認します。末尾の拠点コードを除いた16桁の値で`requestId`を検索します。Workerで有効な値を取得できなかった場合はUUIDを記録するため、発生時刻から絞り込みます。
-
-| `stage` | `reason` | 確認すること |
-| --- | --- | --- |
-| `config` | `missing_binding` | 配備したWorkerの`READINGS`が計測用バケットに接続されているか確認します。 |
-| `r2` | `list_failed`、`get_failed` | R2の障害情報と、一覧取得または個別取得の失敗が続いているかを確認します。期間指定時は最新値の取得も対象です。 |
-| `r2` | `missing_object` | 一覧取得から個別取得までの間に削除や保存期間の満了がなかったか確認します。 |
-| `decode` | `body_read_failed`、`invalid_json` | 本文の読み出し失敗とJSONの構文エラーを区別し、前者は再取得、後者は保存処理を確認します。 |
-| `validate` | `invalid_reading` | 計測機器、種別、計測時刻が保存形式に合うか、権限のある環境で確認します。 |
-| `internal` | `unexpected` | 直近のWorker変更を確認し、模擬データで再現します。 |
+旧R2履歴の互換性テストは`tests/history/wrangler.jsonc`のローカルWorkerで実行します。本番のStatic Assets Workerは履歴APIを処理しません。
