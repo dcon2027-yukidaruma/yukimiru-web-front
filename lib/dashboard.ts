@@ -163,14 +163,20 @@ export const sensors: Sensor[] = [
 ];
 
 // Sample data includes calibrated loads within the respective cell capacities.
-const loadCellCapacity: Record<string, number> = {
+export const loadCellCapacity = {
   hx711_10kg: 10,
   hx711_5kg: 5,
-};
+} as const;
+export type LoadCellId = keyof typeof loadCellCapacity;
+export const loadCellIds = Object.keys(loadCellCapacity) as LoadCellId[];
+
+export function isLoadCellId(value: unknown): value is LoadCellId {
+  return typeof value === "string" && Object.hasOwn(loadCellCapacity, value);
+}
 
 export const demoSensors: Sensor[] = sensors.map((sensor) => {
+  if (!isLoadCellId(sensor.id)) return sensor;
   const capacity = loadCellCapacity[sensor.id];
-  if (capacity === undefined) return sensor;
   return {
     ...sensor,
     note: undefined,
