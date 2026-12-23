@@ -11,14 +11,21 @@ import {
   hasNewerReading,
   mergeLiveReading,
   parseDashboard,
+  compareObservationTimes,
+  sfuScale,
   sensors,
   sensorState,
 } from "./dashboard";
-import { liveReadingLifetime } from "./freshness";
+import {
+  liveReadingLifetime,
+  isMeasurementStale,
+  recordServerTime,
+} from "./freshness";
 import { subscribeRealtime } from "./realtime";
 import { formatHistoryDate } from "./history";
 
 const refreshMilliseconds = 30_000;
+type LiveReading = { data: Dashboard; compact: boolean };
 
 function hasMeasurement(data: Dashboard) {
   return sensors.some(({ id }) => {
@@ -48,7 +55,9 @@ export function useDashboard(
   const [failed, setFailed] = useState<typeof selection>();
   const query = useRef<{
     load: () => void;
-    receive: (update: Dashboard) => void;
+    receive: (update: LiveReading) => void;
+    heartbeat: (observedAt: string | undefined, serverTime: string) => void;
+    schedule: (jitter: number) => void;
   } | null>(null);
   const fallback = useRef<{
     onSuccess: () => void;
@@ -64,7 +73,8 @@ export function useDashboard(
     let queued = false;
     let current: Dashboard | null = null;
     let previous: Dashboard | undefined;
-    let liveUpdates: Dashboard[] = [];
+    let liveUpdates: LiveReading[] = [];
+    let loadTimer: number | undefined;
     let liveExpiry: { deadline: number; timer: number } | undefined;
 
     function clearLive() {
@@ -87,7 +97,14 @@ export function useDashboard(
       setLiveSource(source);
     }
 
-    function applyReading(dashboard: Dashboard | null, update: Dashboard) {
+    function applyReading(dashboard: Dashboard | null, reading: LiveReading) {
+      const update = reading.compact
+        ? {
+            ...reading.data,
+            candidates: dashboard?.candidates ?? [],
+            candidate_revision: dashboard?.candidate_revision,
+          }
+        : reading.data;
       const merged = mergeLiveReading(dashboard, update, directHistory);
       if (!directHistory || !update.latest) return merged;
       const date = formatHistoryDate(update.latest.observed_at);
@@ -109,7 +126,7 @@ export function useDashboard(
         current &&
         hasNewerReading(current, result)
       ) {
-        liveUpdates.push(current);
+        liveUpdates.push({ data: current, compact: sfuScale });
       } else {
         clearLive();
       }
@@ -119,7 +136,13 @@ export function useDashboard(
       setFailed(undefined);
     }
 
+    function schedule(jitter: number) {
+      if (controller.signal.aborted || loadTimer !== undefined) return;
+      loadTimer = window.setTimeout(load, Math.random() * jitter);
+    }
     async function load() {
+      window.clearTimeout(loadTimer);
+      loadTimer = undefined;
       if (controller.signal.aborted) return;
       if (inFlight) {
         queued = true;
@@ -155,18 +178,55 @@ export function useDashboard(
     }
     query.current = {
       load,
-      receive(update) {
-        if (inFlight) liveUpdates.push(update);
+      schedule,
+      receive(reading) {
+        const { data: update, compact } = reading;
+        if (inFlight) liveUpdates.push(reading);
         if (directHistory && !current) return;
+        if (
+          compact &&
+          !directHistory &&
+          update.candidate_revision !== current?.candidate_revision
+        )
+          schedule(15_000);
         const advances = !directHistory && hasNewerReading(update, current);
-        current = applyReading(current, update);
+        current = applyReading(current, reading);
         trackLive(current, advances);
         setSnapshot({ selection, data: current });
       },
+      heartbeat(observedAt, serverTime) {
+        if (!Number.isFinite(Date.parse(serverTime))) return;
+        recordServerTime(serverTime);
+        if (
+          observedAt &&
+          Number.isFinite(Date.parse(observedAt)) &&
+          (!current?.latest ||
+            compareObservationTimes(observedAt, current.latest.observed_at) > 0)
+        )
+          schedule(10_000);
+        if (
+          !current ||
+          (current.server_time &&
+            compareObservationTimes(serverTime, current.server_time) < 0)
+        )
+          return;
+        const stale = isMeasurementStale(
+          current.latest,
+          serverTime,
+          current.stale,
+        );
+        if (stale !== current.stale) {
+          current = { ...current, server_time: serverTime, stale };
+          trackLive(current, false);
+          setSnapshot({ selection, data: current });
+        }
+      },
     };
-    void load();
+    if (sfuScale) schedule(1500);
+    else void load();
     return () => {
       controller.abort();
+      window.clearTimeout(loadTimer);
       window.clearTimeout(liveExpiry?.timer);
       query.current = null;
     };
@@ -183,6 +243,7 @@ export function useDashboard(
     let interval: number | undefined;
     let reconcile: number | undefined;
     let silenceTimer: number | undefined;
+    let sseDelay: number | undefined;
     let events: EventSource | undefined;
 
     function load() {
@@ -191,7 +252,10 @@ export function useDashboard(
 
     function startFallback() {
       if (interval === undefined && !controller.signal.aborted) {
-        interval = window.setInterval(load, refreshMilliseconds);
+        interval = window.setInterval(
+          load,
+          refreshMilliseconds + (sfuScale ? Math.random() * 15_000 : 0),
+        );
       }
     }
 
@@ -212,6 +276,7 @@ export function useDashboard(
     }
 
     function closeEvents() {
+      window.clearTimeout(sseDelay);
       window.clearTimeout(silenceTimer);
       events?.close();
       events = undefined;
@@ -244,19 +309,30 @@ export function useDashboard(
           streamReady = true;
           window.clearTimeout(silenceTimer);
           silenceTimer = window.setTimeout(onSilence, eventSilenceTimeout);
-          load();
+          if (sfuScale) query.current?.schedule(5000);
+          else load();
         };
         stream.onerror = () => {
           if (controller.signal.aborted || events !== stream) return;
           window.clearTimeout(silenceTimer);
           streamReady = false;
+          if (sfuScale) closeEvents();
           startFallback();
         };
       } catch {
         // The periodic refresh continues in environments where SSE cannot start.
       }
     }
-    startEvents();
+    function startDelayedEvents() {
+      if (sfuScale && typeof RTCPeerConnection === "function") {
+        window.clearTimeout(sseDelay);
+        sseDelay = window.setTimeout(
+          startEvents,
+          10_000 + Math.random() * 15_000,
+        );
+      } else startEvents();
+    }
+    startDelayedEvents();
     subscribeRealtime(
       source,
       controller.signal,
@@ -268,28 +344,69 @@ export function useDashboard(
         stopFallback();
         // Reconcile records missed during setup or transport interruptions,
         // and refresh age-dependent fields even when no new readings arrive.
-        load();
-        reconcile = window.setInterval(load, 60_000);
+        if (sfuScale) query.current?.schedule(5000);
+        else load();
+        reconcile = window.setInterval(
+          load,
+          sfuScale ? 300_000 + Math.random() * 30_000 : 60_000,
+        );
       },
       () => {
         if (controller.signal.aborted || !realtimeReady) return;
         realtimeReady = false;
         streamReady = false;
         window.clearInterval(reconcile);
-        startEvents();
+        startDelayedEvents();
         startFallback();
-        load();
+        if (sfuScale) query.current?.schedule(5000);
+        else load();
       },
       (message) => {
         if (controller.signal.aborted) return;
         if (message === "refresh") {
-          load();
+          if (sfuScale) query.current?.schedule(10000);
+          else load();
           return;
         }
         try {
-          const update = parseDashboard(JSON.parse(message), deviceId, source);
-          if (!update.latest) return;
-          query.current?.receive(update);
+          const value: unknown = JSON.parse(message);
+          if (
+            sfuScale &&
+            value &&
+            typeof value === "object" &&
+            "type" in value
+          ) {
+            if (value.type === "heartbeat") {
+              if (
+                "server_time" in value &&
+                typeof value.server_time === "string"
+              )
+                query.current?.heartbeat(
+                  "observed_at" in value &&
+                    typeof value.observed_at === "string"
+                    ? value.observed_at
+                    : undefined,
+                  value.server_time,
+                );
+              return;
+            }
+            if (
+              value.type === "snapshot" &&
+              "candidate_revision" in value &&
+              typeof value.candidate_revision === "string"
+            ) {
+              const data = parseDashboard(
+                { ...value, history: [], candidates: [] },
+                deviceId,
+                source,
+              );
+              if (data.latest) query.current?.receive({ data, compact: true });
+              return;
+            }
+            return;
+          }
+          const data = parseDashboard(value, deviceId, source);
+          if (data.latest) query.current?.receive({ data, compact: false });
         } catch {
           // Ignore malformed messages or other devices' public readings.
         }

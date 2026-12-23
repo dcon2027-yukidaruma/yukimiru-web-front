@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   apiOrigin,
   dashboardEventsUrl,
+  sfuScale,
   deviceId,
   stateLabels,
   type SensorState,
@@ -114,6 +115,7 @@ async function requestView(
     ...(selection.end && { end: selection.end }),
     ...params,
   }).toString();
+  if (sfuScale) url.searchParams.set("cache", "1");
   const response = await fetch(url, {
     signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
     cache: "no-store",
@@ -356,10 +358,32 @@ export function useHistoryView(source: Source, selection: HistorySelection) {
     let timer: number;
     let realtime = false;
     let silence: number | undefined;
+    let sseDelay: number | undefined;
+    let liveTimer: number | undefined;
+    let lastRefresh = 0;
     const refresh = () => operations.current?.refresh();
+    function scheduleRefresh() {
+      if (!sfuScale) {
+        refresh();
+        return;
+      }
+      if (liveTimer !== undefined) return;
+      const delay = Math.max(0, lastRefresh + 15_000 - Date.now());
+      liveTimer = window.setTimeout(
+        () => {
+          liveTimer = undefined;
+          lastRefresh = Date.now();
+          refresh();
+        },
+        delay + Math.random() * 5000,
+      );
+    }
     function poll(interval: number) {
       window.clearInterval(timer);
-      timer = window.setInterval(refresh, interval);
+      timer = window.setInterval(
+        refresh,
+        interval + (sfuScale ? Math.random() * 15000 : 0),
+      );
     }
     function startEvents() {
       if (events || typeof EventSource !== "function") return;
@@ -367,38 +391,62 @@ export function useHistoryView(source: Source, selection: HistorySelection) {
         events = new EventSource(dashboardEventsUrl(source));
         events.onmessage = (event) => {
           if (event.data !== "refresh" || controller.signal.aborted) return;
-          refresh();
+          scheduleRefresh();
           poll(60_000);
           window.clearTimeout(silence);
           silence = window.setTimeout(() => poll(30_000), 90_000);
         };
-        events.onerror = () => poll(30_000);
+        events.onerror = () => {
+          if (sfuScale) {
+            events?.close();
+            events = undefined;
+          }
+          poll(30_000);
+        };
       } catch {
         /* Polling remains active. */
       }
     }
+    function delayedEvents() {
+      if (sfuScale && typeof RTCPeerConnection === "function") {
+        window.clearTimeout(sseDelay);
+        sseDelay = window.setTimeout(
+          startEvents,
+          10000 + Math.random() * 15000,
+        );
+      } else startEvents();
+    }
     poll(30_000);
-    startEvents();
+    delayedEvents();
     subscribeRealtime(
       source,
       controller.signal,
       () => {
         realtime = true;
+        window.clearTimeout(sseDelay);
         events?.close();
         events = undefined;
         window.clearTimeout(silence);
         poll(60_000);
-        refresh();
+        scheduleRefresh();
       },
       () => {
         if (!realtime || controller.signal.aborted) return;
         realtime = false;
-        startEvents();
+        delayedEvents();
         poll(30_000);
-        refresh();
+        scheduleRefresh();
       },
-      () => {
-        if (!controller.signal.aborted) refresh();
+      (message) => {
+        if (controller.signal.aborted) return;
+        if (sfuScale && message !== "refresh") {
+          try {
+            if (JSON.parse(message)?.type === "heartbeat") return;
+          } catch {
+            return;
+          }
+        }
+        scheduleRefresh();
       },
     );
     return () => {
@@ -406,6 +454,8 @@ export function useHistoryView(source: Source, selection: HistorySelection) {
       events?.close();
       window.clearInterval(timer);
       window.clearTimeout(silence);
+      window.clearTimeout(sseDelay);
+      window.clearTimeout(liveTimer);
     };
   }, [source, unsupported]);
 
