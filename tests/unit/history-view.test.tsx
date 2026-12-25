@@ -176,4 +176,13 @@ test("history renders exact aggregates, pages on the server and checks for new a
   await waitFor(() =>
     expect(requests[5].searchParams.get("state")).toBe("missing"),
   );
+  fireEvent.change(screen.getByLabelText("グラフの項目"), {
+    target: { value: "am2302:humidity_percent" },
+  });
+  await screen.findByRole("heading", { name: "気温・湿度 / 湿度" });
+  expect(requests[6].searchParams.get("metric")).toBe(
+    "am2302:humidity_percent",
+  );
+  expect(requests[6].searchParams.get("state")).toBe("missing");
+  expect(requests[6].searchParams.has("since")).toBe(false);
 });

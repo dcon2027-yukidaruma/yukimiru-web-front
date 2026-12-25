@@ -13,7 +13,6 @@ import {
   series,
   stateLabels,
   type Dashboard,
-  type SensorState,
   type Source,
 } from "../../lib/dashboard";
 import {
@@ -32,18 +31,21 @@ import {
   type LoadCellCalibrations,
 } from "../../lib/load-cell-calibration";
 import { useHistoryPage } from "../../lib/use-history-page";
-import {
-  useHistoryView,
-  type GraphPoint,
-  type HistorySelection,
-} from "../../lib/history-view";
+import { useHistoryView, type HistorySelection } from "../../lib/history-view";
 import { DatePicker } from "./date-picker";
+import { HistoryChart } from "./history-chart";
 import { HistoryPagination } from "./history-pagination";
 import styles from "./history.module.css";
 
 const pageSize = 25;
 const allDates = { start: "", end: "" };
 type Period = typeof allDates;
+
+const initialSelection: HistorySelection = {
+  metric: series[0].id,
+  ...allDates,
+  state: "all",
+};
 
 export function HistoryPage() {
   return (
@@ -73,12 +75,7 @@ export function LegacyHistoryPage() {
 }
 
 function BoundedHistoryContent({ source }: { source: Source }) {
-  const [selection, setSelection] = useState<HistorySelection>({
-    metric: series[0].id,
-    start: "",
-    end: "",
-    state: "all",
-  });
+  const [selection, setSelection] = useState(initialSelection);
   const loadCalibrations = useMeasuredLoadCalibrations(source);
   const calibration = calibrationForMetric(loadCalibrations, selection.metric);
   const view = useHistoryView(source, {
@@ -104,19 +101,14 @@ function BoundedHistoryContent({ source }: { source: Source }) {
       )}
       {!initialized && !view.error && !data && <HistorySkeleton />}
       {(initialized || data) && (
-        <History
+        <HistoryPanel
           data={null}
           error={view.error}
           remote={view}
           loadCalibrations={loadCalibrations}
-          onPeriodChange={(period) =>
-            setSelection((previous) => ({ ...previous, ...period }))
-          }
-          onMetricChange={(metric) =>
-            setSelection((previous) => ({ ...previous, metric }))
-          }
-          onFilterChange={(state) =>
-            setSelection((previous) => ({ ...previous, state }))
+          selection={selection}
+          onSelectionChange={(change) =>
+            setSelection((previous) => ({ ...previous, ...change }))
           }
         />
       )}
@@ -249,23 +241,48 @@ function HistoryChartSkeleton() {
   );
 }
 
-export function History({
-  data,
-  error = false,
-  demo = false,
-  loadCalibrations = emptyLoadCellCalibrations,
-  onPeriodChange,
-  onMetricChange,
-  onFilterChange,
-  remote,
-}: {
+type HistoryProps = {
   data: Dashboard | null;
   error?: boolean;
   demo?: boolean;
   loadCalibrations?: LoadCellCalibrations;
-  onPeriodChange?: (period: Period) => void;
-  onMetricChange?: (metric: string) => void;
-  onFilterChange?: (state: SensorState | "all") => void;
+};
+
+export function History({
+  onPeriodChange,
+  ...props
+}: HistoryProps & { onPeriodChange?: (period: Period) => void }) {
+  const [selection, setSelection] = useState(() => ({
+    ...initialSelection,
+    metric: (props.demo ? demoSeries : series)[0].id,
+  }));
+
+  return (
+    <HistoryPanel
+      {...props}
+      selection={selection}
+      onSelectionChange={(change) => {
+        const next = { ...selection, ...change };
+        setSelection(next);
+        if (change.start !== undefined || change.end !== undefined) {
+          onPeriodChange?.({ start: next.start, end: next.end });
+        }
+      }}
+    />
+  );
+}
+
+function HistoryPanel({
+  data,
+  error = false,
+  demo = false,
+  loadCalibrations = emptyLoadCellCalibrations,
+  selection,
+  onSelectionChange,
+  remote,
+}: HistoryProps & {
+  selection: HistorySelection;
+  onSelectionChange: (change: Partial<HistorySelection>) => void;
   remote?: ReturnType<typeof useHistoryView>;
 }) {
   const metrics = useMemo(
@@ -291,10 +308,7 @@ export function History({
           }),
     [demo, loadCalibrations],
   );
-  const [selected, setSelected] = useState(metrics[0].id);
-  const [start, setStart] = useState("");
-  const [end, setEnd] = useState("");
-  const [filter, setFilter] = useState<"all" | SensorState>("all");
+  const { metric: selected, start, end, state: filter } = selection;
   const recordsHeading = useRef<HTMLHeadingElement>(null);
   const { resetPage: resetLegacyPage, getPage } = useHistoryPage();
   const legacy = getPage(data?.history ?? []);
@@ -302,7 +316,10 @@ export function History({
   const page = remote?.data?.page ?? legacy.page;
   const onPageChange = remote?.onPageChange ?? legacy.onPageChange;
   const pending = remote?.pending ?? legacy.pending;
-  const resetPage = resetLegacyPage;
+  function changeSelection(change: Partial<HistorySelection>) {
+    resetLegacyPage();
+    onSelectionChange(change);
+  }
   const item = metrics.find(({ id }) => id === selected)!;
   const calibration = demo
     ? null
@@ -320,9 +337,21 @@ export function History({
       ? records.map((record) => calibratedHistoryRecord(record, calibration))
       : records;
   }, [samples, item, start, end, demo, calibration]);
+  const remoteData = remote?.data;
+  const apiFilter = calibratedStateFilter(filter, calibration);
+  const remoteCounts = remoteData?.buckets.reduce(
+    (counts, bucket) => {
+      counts.valid += bucket.valid;
+      counts.total += bucket.count;
+      counts.filtered +=
+        apiFilter === "all" ? bucket.count : (bucket.states[apiFilter] ?? 0);
+      return counts;
+    },
+    { valid: 0, total: 0, filtered: 0 },
+  );
   const remotePoints =
-    remote?.data?.buckets.flatMap((bucket) => bucket.points) ?? [];
-  const points: GraphPoint[] = remote
+    remoteData?.buckets.flatMap((bucket) => bucket.points) ?? [];
+  const points = remote
     ? calibration
       ? remotePoints.map((point) => ({
           ...point,
@@ -330,20 +359,10 @@ export function History({
         }))
       : remotePoints
     : legacyPoints;
-  const apiFilter = calibratedStateFilter(filter, calibration);
   const filtered = legacyPoints
     .filter((point) => filter === "all" || point.state === filter)
     .reverse();
-  const total = remote
-    ? (remote.data?.buckets.reduce(
-        (sum, bucket) =>
-          sum +
-          (apiFilter === "all"
-            ? bucket.count
-            : (bucket.states[apiFilter] ?? 0)),
-        0,
-      ) ?? 0)
-    : filtered.length;
+  const total = remote ? (remoteCounts?.filtered ?? 0) : filtered.length;
   const pages = Math.max(1, Math.ceil(total / pageSize));
   const currentPage = Math.min(page, pages - 1);
   const pageStart = currentPage * pageSize;
@@ -380,11 +399,9 @@ export function History({
             <span className={styles.selectControl}>
               <select
                 value={selected}
-                onChange={(event) => {
-                  setSelected(event.target.value);
-                  onMetricChange?.(event.target.value);
-                  resetPage();
-                }}
+                onChange={(event) =>
+                  changeSelection({ metric: event.target.value })
+                }
               >
                 {metrics.map((metric) => (
                   <option key={metric.id} value={metric.id}>
@@ -399,32 +416,19 @@ export function History({
             label="開始日"
             value={start}
             initialDate={initialDate}
-            onChange={(value) => {
-              setStart(value);
-              onPeriodChange?.({ start: value, end });
-              resetPage();
-            }}
+            onChange={(start) => changeSelection({ start })}
           />
           <DatePicker
             label="終了日"
             value={end}
             initialDate={initialDate}
-            onChange={(value) => {
-              setEnd(value);
-              onPeriodChange?.({ start, end: value });
-              resetPage();
-            }}
+            onChange={(end) => changeSelection({ end })}
           />
           {(start || end) && (
             <Button
               variant="outlined"
               size="medium"
-              onClick={() => {
-                setStart("");
-                setEnd("");
-                onPeriodChange?.({ start: "", end: "" });
-                resetPage();
-              }}
+              onClick={() => changeSelection(allDates)}
             >
               期間を解除
             </Button>
@@ -452,136 +456,15 @@ export function History({
             <LoadingStatus>履歴を読み込んでいます…</LoadingStatus>
           ))}
         {!invalidPeriod && !error && !complete && <HistoryChartSkeleton />}
-        {complete && renderChart()}
+        {complete && (
+          <HistoryChart points={points} item={item} counts={remoteCounts} />
+        )}
       </section>
       {(remote ? remote.initialized : data) &&
         !invalidPeriod &&
         renderRecords()}
     </div>
   );
-
-  function renderChart() {
-    const values = points.flatMap((point) =>
-      point.value === null ? [] : [point.value],
-    );
-    const validCount = remote
-      ? (remote.data?.buckets.reduce((sum, bucket) => sum + bucket.valid, 0) ??
-        0)
-      : values.length;
-    const recordCount = remote
-      ? (remote.data?.buckets.reduce((sum, bucket) => sum + bucket.count, 0) ??
-        0)
-      : points.length;
-    const min = values.reduce((min, value) => Math.min(min, value), Infinity);
-    const max = values.reduce((max, value) => Math.max(max, value), -Infinity);
-    const flat = max === min;
-    const extent = max - min;
-    const startTime = Date.parse(points[0]?.date ?? "");
-    const timeRange = Date.parse(points.at(-1)?.date ?? "") - startTime;
-    const line: string[] = [];
-    const dots: string[] = [];
-    const radius = points.length > 100 ? 1.5 : 4;
-    // Draw the full history with two SVG paths so the number of DOM nodes
-    // does not grow with the number of readings.
-    for (const [index, point] of points.entries()) {
-      if (point.value === null) continue;
-      const x =
-        timeRange > 0
-          ? 30 + ((Date.parse(point.date) - startTime) / timeRange) * 540
-          : 300;
-      const y = flat ? 90 : 150 - ((point.value - min) / extent) * 120;
-      const position = `${x.toFixed(2)} ${y.toFixed(2)}`;
-      const connected =
-        index > 0 && points[index - 1].value !== null && !point.break_before;
-      line.push(`${connected ? "L" : "M"}${position}`);
-      // A zero-length segment with a round, non-scaling stroke stays circular.
-      dots.push(`M${position}h0`);
-    }
-
-    return (
-      <>
-        <ul className={styles.summary} aria-label="計測の集計">
-          <li>
-            有効な計測値
-            <strong>
-              {validCount}
-              <small>件</small>
-            </strong>
-          </li>
-          <li>
-            取得できなかった計測値
-            <strong>
-              {recordCount - validCount}
-              <small>件</small>
-            </strong>
-          </li>
-          <li>
-            最小値
-            <strong>
-              {formatValue(values.length ? min : null, item.digits)}
-              {values.length > 0 && <small>{item.unit}</small>}
-            </strong>
-          </li>
-          <li>
-            最大値
-            <strong>
-              {formatValue(values.length ? max : null, item.digits)}
-              {values.length > 0 && <small>{item.unit}</small>}
-            </strong>
-          </li>
-        </ul>
-        <div className="chart">
-          <div className="chart-title">
-            <h3>{item.title}</h3>
-            <span>{item.unit}</span>
-          </div>
-          {values.length > 0 ? (
-            <>
-              <div className="chart-visual">
-                <div className={`chart-axis ${flat ? "flat" : ""}`}>
-                  <span>{formatValue(max, item.digits)}</span>
-                  {!flat && <span>{formatValue(min, item.digits)}</span>}
-                </div>
-                <svg
-                  viewBox="0 0 600 180"
-                  preserveAspectRatio="none"
-                  role="img"
-                  aria-label={`${item.title}の計測値グラフ。欠測は接続しません。`}
-                >
-                  <line
-                    x1="30"
-                    y1="30"
-                    x2="570"
-                    y2="30"
-                    className="grid-line"
-                  />
-                  <line
-                    x1="30"
-                    y1="150"
-                    x2="570"
-                    y2="150"
-                    className="grid-line"
-                  />
-                  <path d={line.join(" ")} className="plot-line" />
-                  <path
-                    d={dots.join(" ")}
-                    className="plot-dot"
-                    strokeWidth={radius * 2}
-                  />
-                </svg>
-              </div>
-              <div className="time-axis">
-                <span>{formatHistoryTime(points[0].date)}</span>
-                <span>{formatHistoryTime(points.at(-1)!.date)}</span>
-              </div>
-            </>
-          ) : (
-            <p className="empty">表示できる履歴がありません。</p>
-          )}
-        </div>
-      </>
-    );
-  }
 
   function renderRecords() {
     return (
@@ -595,11 +478,11 @@ export function History({
             <span className={styles.selectControl}>
               <select
                 value={filter}
-                onChange={(event) => {
-                  setFilter(event.target.value as typeof filter);
-                  onFilterChange?.(event.target.value as typeof filter);
-                  resetPage();
-                }}
+                onChange={(event) =>
+                  changeSelection({
+                    state: event.target.value as typeof filter,
+                  })
+                }
               >
                 <option value="all">すべて</option>
                 {Object.entries(stateLabels).map(([value, label]) => (
@@ -673,7 +556,7 @@ export function History({
               size="medium"
               onClick={() => {
                 if (remote) remote.resetPage();
-                else resetPage();
+                else resetLegacyPage();
                 recordsHeading.current?.focus();
               }}
             >
