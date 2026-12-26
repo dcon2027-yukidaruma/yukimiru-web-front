@@ -1,0 +1,103 @@
+.form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px 12px;
+  margin-bottom: 12px;
+}
+
+.form input {
+  width: 8rem;
+  font-size: 16px;
+}
+
+.form > div {
+  display: grid;
+  gap: 4px;
+}
+
+.result {
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--color-surface-secondary);
+}
+
+.result button {
+  margin-top: 10px;
+}
+
+.candidate {
+  display: block;
+  color: var(--accent-ink);
+  font-size: clamp(20px, 3vw, 26px);
+  line-height: 1.45;
+}
+
+.reference {
+  margin-top: 6px;
+}
+
+.notice {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.details {
+  display: grid;
+  gap: 16px;
+  margin-top: 14px;
+}
+
+.details h3 {
+  font-size: 14px;
+  font-weight: bold;
+}
+
+.slots,
+.metrics {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  margin: 6px 0;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.slots {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+  list-style: none;
+}
+
+.slots li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 6px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.slots li span,
+.metrics dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.slots li time {
+  font-size: 13px;
+}
+
+.slots li span {
+  grid-column: 1 / -1;
+}
+
+.metrics {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 84px), 1fr));
+}
+
+.metrics > div {
+  border-top: 1px solid var(--line);
+  padding-top: 4px;
+}

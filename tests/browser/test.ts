@@ -21,6 +21,9 @@ export const test = base.extend<{
         );
       }
       if (testInfo.project.name === "integration") {
+        await page.route("**/api/v1/snow-removal/recommendation?*", (route) =>
+          route.fulfill({ status: 503 }),
+        );
         await page.route("**/api/v1/history/view?*", (route) =>
           route.fulfill({
             status: 404,

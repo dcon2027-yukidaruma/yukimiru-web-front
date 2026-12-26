@@ -43,7 +43,17 @@ test("sample readings have valid values for all seven sensors and a configured s
 test("demo shows calibrated snow and history without measurement API requests, then allows replay", async () => {
   vi.stubEnv("NEXT_PUBLIC_ENVIRONMENT", "test");
   vi.stubGlobal("EventSource", undefined);
-  const fetch = vi.fn(async () => Response.json(fixture));
+  const fetch = vi.fn(async (url: URL) =>
+    url.pathname === "/api/v1/snow-removal/recommendation"
+      ? new Response(null, { status: 503 })
+      : Response.json(fixture),
+  );
+  const measurementRequests = () =>
+    fetch.mock.calls.filter(([url]) =>
+      ["/api/v1/dashboard", "/api/v1/history", "/api/v1/history/view"].includes(
+        url.pathname,
+      ),
+    );
   vi.stubGlobal("fetch", fetch);
   const { rerender } = render(
     <MeasurementSourceProvider>
@@ -63,7 +73,7 @@ test("demo shows calibrated snow and history without measurement API requests, t
   }
   expect(screen.queryByText("counts", { exact: true })).toBeNull();
   expect(screen.queryByText(/未校正|状況を再現しています/)).toBeNull();
-  expect(fetch).not.toHaveBeenCalled();
+  expect(measurementRequests()).toHaveLength(0);
   rerender(
     <MeasurementSourceProvider>
       <HistoryPage />
@@ -81,11 +91,11 @@ test("demo shows calibrated snow and history without measurement API requests, t
   });
   expect(table.getByText("2.4", { exact: true })).toBeTruthy();
   expect(table.getByRole("columnheader", { name: /値.*kg/ })).toBeTruthy();
-  expect(fetch).not.toHaveBeenCalled();
+  expect(measurementRequests()).toHaveLength(0);
   fireEvent.change(screen.getByLabelText("表示データ"), {
     target: { value: "replay" },
   });
-  expect(fetch).toHaveBeenCalled();
+  expect(measurementRequests().length).toBeGreaterThan(0);
   expect(sessionStorage.getItem("yukimiru-replay-mode")).toBe("1");
   fireEvent.change(screen.getByLabelText("表示データ"), {
     target: { value: "demo" },
