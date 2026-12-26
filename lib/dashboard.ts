@@ -301,11 +301,14 @@ export function formatSensorError(sensorId: string, error: string): string {
   return "センサーの計測値を取得できませんでした。";
 }
 
-export function formatTime(value: string): string {
+export function formatTime(
+  value: string,
+  timeStyle: "short" | "medium" = "short",
+): string {
   return new Intl.DateTimeFormat("ja-JP", {
     timeZone: "Asia/Tokyo",
     dateStyle: "medium",
-    timeStyle: "short",
+    timeStyle,
   }).format(new Date(value));
 }
 

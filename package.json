@@ -7,7 +7,7 @@
     "node": ">=24.15.0"
   },
   "scripts": {
-    "dev": "npm run wasm:build && next dev --hostname 127.0.0.1",
+    "dev": "npm run wasm:build && next dev --webpack --hostname 127.0.0.1",
     "build": "npm run wasm:build && next build --webpack",
     "wasm:build": "node scripts/build-roof-wasm.mjs",
     "wasm:test": "cargo +1.91.1 test --locked --manifest-path rust/roof-snow/Cargo.toml",
