@@ -20,6 +20,7 @@ export default defineConfig({
         "app/snow-removal-recommendation.tsx",
         "app/roof-*.{ts,tsx}",
         "app/load-cell-settings.tsx",
+        "app/use-load-cell-calibration-form.ts",
         "worker/**/*.js",
       ],
       exclude: ["lib/generated/**"],
