@@ -19,12 +19,15 @@ import {
   readValue,
   sensorState,
 } from "../../lib/dashboard";
+import { storeLoadCellCalibration } from "../../lib/load-cell-calibration-storage";
 import { emptyDashboard, fixture } from "../fixtures";
+import { measuredLoadDashboard } from "../load-cell-fixture";
 
 vi.mock("../../app/weather-forecast", () => ({ SnowOutlook: () => null }));
 
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   sessionStorage.clear();
   window.history.replaceState(null, "", "/");
   vi.useRealTimers();
@@ -293,6 +296,51 @@ describe("dashboard interactions", () => {
         "まだ計測データがありません。Raspberry Piまたはエミュレーターからデータを送信してください。",
       ),
     ).toBeTruthy();
+  });
+  test("shows an out-of-range load and preserves a failed load cell's error", async () => {
+    vi.stubEnv("NEXT_PUBLIC_ENVIRONMENT", "production");
+    const observedAt = "2026-12-22T00:00:00.000Z";
+    for (const sensorId of ["hx711_10kg", "hx711_5kg"] as const) {
+      storeLoadCellCalibration(sensorId, {
+        deviceId: "roof-01",
+        sensorId,
+        zeroCounts: 100_000,
+        loadedCounts: 150_000,
+        referenceKg: 2,
+        calibratedAt: observedAt,
+      });
+    }
+    const measured = measuredLoadDashboard(observedAt, 400_000, 150_000);
+    measured.sensor_states.hx711_5kg = "read_error";
+    measured.latest!.readings.hx711_5kg = {
+      status: "read_error",
+      error: "Converter unavailable",
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: URL) =>
+        url.pathname === "/api/v1/dashboard"
+          ? response(measured)
+          : new Response(null, { status: 503 }),
+      ),
+    );
+    renderDashboard();
+
+    const sensors = screen.getByRole("region", { name: "現在の計測値" });
+    const loadCell = (name: string) =>
+      within(
+        within(sensors).getByRole("heading", { name }).closest("article")!,
+      );
+    const ten = loadCell("ロードセル（10kg用）");
+    expect(await ten.findByText("範囲外")).toBeTruthy();
+    expect(ten.getByRole("definition").textContent).toBe("12 kg");
+    expect(ten.getByText("定格範囲外の換算値です。")).toBeTruthy();
+
+    const five = loadCell("ロードセル（5kg用）");
+    expect(five.getByText("取得エラー")).toBeTruthy();
+    expect(five.getByRole("definition").textContent).toBe("― kg");
+    expect(five.getByText("Converter unavailable")).toBeTruthy();
+    expect(five.queryByText("定格範囲外の換算値です。")).toBeNull();
   });
   test("retains previous observations on failure, recovers after retry", async () => {
     const mock = vi
