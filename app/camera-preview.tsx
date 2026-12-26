@@ -3,9 +3,10 @@
 import Image from "next/image";
 import { type CSSProperties, useEffect, useState } from "react";
 import { Button } from "@openameba/spindle-ui/Button";
-import { type Sample, formatTime } from "../lib/dashboard";
+import { type Sample, type Source, formatTime } from "../lib/dashboard";
 import {
   type CameraFrame,
+  type FrameRequest,
   fetchCameraFrame,
   piPairing,
 } from "../lib/camera-preview";
@@ -18,16 +19,18 @@ const percent = new Intl.NumberFormat("ja", {
 
 export function CameraPreview({
   origin,
+  source,
   sample,
   stale,
 }: {
   origin: string;
+  source: Source;
   sample: Sample | null;
   stale: boolean;
 }) {
-  const [request, setRequest] = useState({ index: 0 });
+  const [request, setRequest] = useState<{ index: FrameRequest }>({ index: 0 });
   const [result, setResult] = useState<{
-    request: { index: number };
+    request: { index: FrameRequest };
     frame: CameraFrame | null;
   } | null>(null);
 
@@ -50,7 +53,8 @@ export function CameraPreview({
   }, [origin, request]);
 
   const pending = result?.request !== request;
-  const frame = result?.frame;
+  const mismatched = !!result?.frame && result.frame.source !== source;
+  const frame = mismatched ? null : result?.frame;
   const canGoBack = !pending && !!frame && frame.frame_index > 0;
   const canGoForward =
     !pending && !!frame && frame.frame_index + 1 < frame.frame_count;
@@ -62,11 +66,7 @@ export function CameraPreview({
           <h2 id="camera-preview-heading">カーポートの積雪プレビュー</h2>
           <p>EK-RA8P1 カメラのローカル再生</p>
         </div>
-        {frame && (
-          <span className="badge warning">
-            {frame.footage === "synthetic" ? "合成映像" : "録画再生"}
-          </span>
-        )}
+        {frame && <span className="badge warning">{footageLabel(frame)}</span>}
       </div>
       {pending && <p role="status">フレームを読み込んでいます…</p>}
       {frame ? (
@@ -143,6 +143,18 @@ export function CameraPreview({
             >
               次のフレーム
             </Button>
+            {frame.footage === "capture" && (
+              <Button
+                variant="outlined"
+                size="small"
+                aria-disabled={pending}
+                onClick={() => {
+                  if (!pending) setRequest({ index: "latest" });
+                }}
+              >
+                最新フレーム
+              </Button>
+            )}
           </div>
           <p className={styles.pairing}>{piPairing(frame, sample, stale)}</p>
           <p className={styles.detail}>
@@ -152,9 +164,15 @@ export function CameraPreview({
         </>
       ) : !pending ? (
         <>
-          <p role="alert">
-            カメラ映像を取得できません。ローカルエミュレーターの起動状態を確認してください。
-          </p>
+          {mismatched ? (
+            <p role="status">
+              表示中のデータ種別に対応するカメラ映像はありません。
+            </p>
+          ) : (
+            <p role="alert">
+              カメラ映像を取得できません。ローカルカメラAPIの起動と取得済みフレームを確認してください。
+            </p>
+          )}
           <Button
             variant="outlined"
             size="small"
@@ -166,4 +184,11 @@ export function CameraPreview({
       ) : null}
     </section>
   );
+}
+
+function footageLabel(frame: CameraFrame) {
+  if (frame.footage === "capture") {
+    return frame.source === "measured" ? "実機取得（Pi）" : "模擬取得（Pi）";
+  }
+  return frame.footage === "synthetic" ? "合成映像" : "録画再生";
 }

@@ -67,7 +67,7 @@ function DashboardContent({
   const disconnected = error && !live;
   const loading = !data && !error;
   const cameraOrigin =
-    process.env.NODE_ENV === "development" && source === "simulation"
+    process.env.NODE_ENV === "development"
       ? localCameraOrigin(process.env.NEXT_PUBLIC_EK_RA8P1_URL)
       : null;
   return (
@@ -102,6 +102,7 @@ function DashboardContent({
       {cameraOrigin && (
         <CameraPreview
           origin={cameraOrigin}
+          source={source}
           sample={demo ? null : (data?.latest ?? null)}
           stale={disconnected || data?.stale === true}
         />

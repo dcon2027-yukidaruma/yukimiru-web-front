@@ -1,4 +1,4 @@
-import type { Sample } from "./dashboard";
+import type { Sample, Source } from "./dashboard";
 
 export type CameraCell = {
   row: number;
@@ -10,8 +10,10 @@ export type CameraCell = {
 export type CameraFrame = {
   schema_version: 1;
   device_id: string;
-  source: "simulation";
-  footage: "synthetic" | "recording";
+  source: Source;
+  footage: "synthetic" | "recording" | "capture";
+  session_id?: string;
+  capture_id?: string;
   observed_at: string;
   frame_index: number;
   frame_count: number;
@@ -20,6 +22,9 @@ export type CameraFrame = {
   cells: CameraCell[];
   image_png_base64: string;
 };
+
+export type FrameRequest = number | "latest";
+const captureId = /^[0-9a-f]{32}$/;
 
 function fraction(value: unknown) {
   return typeof value === "number" && value >= 0 && value <= 1;
@@ -42,7 +47,7 @@ export function localCameraOrigin(value: string | undefined) {
 
 export async function fetchCameraFrame(
   origin: string,
-  index: number,
+  index: FrameRequest,
   signal: AbortSignal,
 ): Promise<CameraFrame> {
   const response = await fetch(`${origin}/api/v1/preview?frame=${index}`, {
@@ -54,11 +59,22 @@ export async function fetchCameraFrame(
   if (
     !frame ||
     frame.schema_version !== 1 ||
-    frame.source !== "simulation" ||
-    (frame.footage !== "synthetic" && frame.footage !== "recording") ||
-    frame.frame_index !== index ||
+    (frame.source !== "simulation" && frame.source !== "measured") ||
+    (frame.footage !== "synthetic" &&
+      frame.footage !== "recording" &&
+      frame.footage !== "capture") ||
+    (frame.footage === "capture" &&
+      (typeof frame.session_id !== "string" ||
+        !captureId.test(frame.session_id) ||
+        typeof frame.capture_id !== "string" ||
+        !captureId.test(frame.capture_id))) ||
+    (frame.source === "measured" && frame.footage !== "capture") ||
+    !Number.isInteger(frame.frame_index) ||
+    frame.frame_index < 0 ||
     !Number.isInteger(frame.frame_count) ||
-    frame.frame_count <= index ||
+    frame.frame_count <= frame.frame_index ||
+    frame.frame_index !==
+      (index === "latest" ? frame.frame_count - 1 : index) ||
     typeof frame.device_id !== "string" ||
     typeof frame.calibration_version !== "string" ||
     typeof frame.model_version !== "string" ||
