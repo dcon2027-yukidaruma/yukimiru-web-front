@@ -85,7 +85,10 @@ export function SnowOutlook({
       <div className={`section-heading ${styles.heading}`}>
         <div>
           <h2 id="snow-outlook-heading">降雪・除雪の見通し</h2>
-          <p>{forecast?.location ?? "新潟県長岡市周辺"}</p>
+          <p>
+            <span>{forecast?.location ?? "新潟県長岡市周辺"}</span>
+            {" · 気象予報をもとにした目安"}
+          </p>
           {forecast?.status === "stale" && (
             <span className="badge warning" role="status">
               前回取得した予報

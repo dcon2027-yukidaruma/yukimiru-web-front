@@ -113,15 +113,15 @@ jobs:
         run: bash scripts/install-wasm-bindgen-ci.sh
       - run: npx playwright install --with-deps chromium
       - run: BROWSER_COVERAGE=1 npm run build
-      - name: Start Go, MariaDB, Redis and Traefik
+      - name: Start API, inference service, database and proxy
         working-directory: backend
         run: |
-          docker compose up -d --build
+          docker compose --profile snowfall-prediction up -d --build --wait
           for _ in $(seq 1 60); do
             if curl --fail --silent http://127.0.0.1:8080/healthz; then exit 0; fi
             sleep 2
           done
-          docker compose logs
+          docker compose --profile snowfall-prediction logs
           exit 1
       - name: Install emulator and collector
         run: |
@@ -148,7 +148,7 @@ jobs:
           if-no-files-found: warn
       - if: always()
         working-directory: backend
-        run: docker compose down -v
+        run: docker compose --profile snowfall-prediction down -v
   deploy:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: [frontend-quality, frontend-integration, frontend-e2e]

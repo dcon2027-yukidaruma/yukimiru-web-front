@@ -5,6 +5,7 @@ import { RoofVisual } from "./roof-visual";
 import { CameraPreview } from "./camera-preview";
 import { localCameraOrigin } from "../lib/camera-preview";
 import { SnowOutlook } from "./weather-forecast";
+import { SnowRemovalRecommendation } from "./snow-removal-recommendation";
 import { MeasurementPage, MeasurementStatus } from "./measurement-page";
 import { Skeleton } from "./skeleton";
 import { useDashboard } from "../lib/use-dashboard";
@@ -115,6 +116,9 @@ function DashboardContent({
         onRangeChange={onRangeChange}
         sampleAt={demo ? (demo.data?.server_time ?? null) : undefined}
       />
+      {(!demo || demo.data) && (
+        <SnowRemovalRecommendation source={source} demo={!!demo} />
+      )}
       {(data || loading) && (
         <section className="section" aria-labelledby="sensors-heading">
           <div className="section-heading">
