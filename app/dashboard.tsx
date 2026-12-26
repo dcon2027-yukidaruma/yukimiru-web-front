@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { RoofVisual } from "./roof-visual";
+import { CameraPreview } from "./camera-preview";
+import { localCameraOrigin } from "../lib/camera-preview";
 import { SnowOutlook } from "./weather-forecast";
 import { MeasurementPage, MeasurementStatus } from "./measurement-page";
 import { Skeleton } from "./skeleton";
@@ -64,6 +66,10 @@ function DashboardContent({
     : recorded;
   const disconnected = error && !live;
   const loading = !data && !error;
+  const cameraOrigin =
+    process.env.NODE_ENV === "development" && source === "simulation"
+      ? localCameraOrigin(process.env.NEXT_PUBLIC_EK_RA8P1_URL)
+      : null;
   return (
     <>
       <div className="page-heading">
@@ -93,6 +99,13 @@ function DashboardContent({
           !!loadCalibrations.hx711_10kg && !!loadCalibrations.hx711_5kg
         }
       />
+      {cameraOrigin && (
+        <CameraPreview
+          origin={cameraOrigin}
+          sample={demo ? null : (data?.latest ?? null)}
+          stale={disconnected || data?.stale === true}
+        />
+      )}
       {(data || loading) && (
         <SnapshotFeature data={data} disconnected={disconnected} />
       )}

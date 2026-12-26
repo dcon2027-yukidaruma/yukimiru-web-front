@@ -1,0 +1,107 @@
+.panels {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.frame {
+  margin: 0;
+}
+
+.frame img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.frame figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.distribution h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.axis {
+  margin: 8px 0;
+  color: var(--muted);
+  text-align: center;
+  font-size: 0.875rem;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.cell {
+  display: grid;
+  gap: 3px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: color-mix(
+    in srgb,
+    var(--accent-surface) var(--snow-fill),
+    var(--surface)
+  );
+  text-align: center;
+}
+
+.cell[data-unknown="true"] {
+  background: var(--color-surface-secondary);
+}
+
+.cell strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.cellId,
+.valid {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.controls button[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.pairing {
+  margin-top: 12px;
+}
+
+.detail {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+@media (max-width: 700px) {
+  .panels {
+    grid-template-columns: 1fr;
+  }
+}
