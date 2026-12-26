@@ -8,6 +8,7 @@ export default defineConfig({
       include: [
         "lib/**/*.ts",
         "app/dashboard.tsx",
+        "app/dashboard-readings.tsx",
         "app/camera-preview.tsx",
         "app/measurement-page.tsx",
         "app/history/**/*.tsx",
