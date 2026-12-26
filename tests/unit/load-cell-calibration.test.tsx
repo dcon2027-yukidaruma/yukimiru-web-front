@@ -141,22 +141,34 @@ test("settings capture newer loaded readings, validate and persist both cells in
   const zero = ten.getByLabelText("無荷重時の値（counts）") as HTMLInputElement;
   const weight = ten.getByLabelText("重りの質量（kg）") as HTMLInputElement;
   const loaded = ten.getByLabelText("荷重時の値（counts）") as HTMLInputElement;
+  const captureZero = ten.getByRole("button", { name: "無荷重時の値を取得" });
+  const captureLoaded = ten.getByRole("button", {
+    name: "荷重時の値を取得",
+  }) as HTMLButtonElement;
   await ten.findByText("100,000 counts");
-  fireEvent.click(ten.getByRole("button", { name: "無荷重時の値を取得" }));
+  fireEvent.click(captureZero);
   expect(zero.value).toBe("100000");
-  expect(
-    (ten.getByRole("button", { name: "荷重時の値を取得" }) as HTMLButtonElement)
-      .disabled,
-  ).toBe(true);
+  expect(captureLoaded.disabled).toBe(true);
+  fireEvent.change(zero, { target: { value: "100001" } });
+  expect(captureLoaded.disabled).toBe(false);
+  fireEvent.click(captureLoaded);
+  expect(loaded.value).toBe("100000");
+  fireEvent.click(captureZero);
+  expect(zero.value).toBe("100000");
+  expect(loaded.value).toBe("");
+  expect(captureLoaded.disabled).toBe(true);
   data = measuredLoadDashboard(second, 150000, 150000);
   Events.current.refresh();
   await ten.findByText("150,000 counts");
-  fireEvent.click(ten.getByRole("button", { name: "荷重時の値を取得" }));
+  fireEvent.click(captureLoaded);
   expect(loaded.value).toBe("150000");
   fireEvent.change(weight, { target: { value: "11" } });
   fireEvent.click(ten.getByRole("button", { name: "校正を保存" }));
   expect(ten.getByRole("alert").textContent).toContain("10kg以下");
+  expect(document.activeElement).toBe(weight);
+  expect(weight.getAttribute("aria-invalid")).toBe("true");
   fireEvent.change(weight, { target: { value: "2" } });
+  expect(ten.queryByRole("alert")).toBeNull();
   fireEvent.click(ten.getByRole("button", { name: "校正を保存" }));
   expect(ten.getByText("設定済み")).toBeTruthy();
   expect(five.getByText("未設定")).toBeTruthy();
@@ -176,11 +188,14 @@ test("settings capture newer loaded readings, validate and persist both cells in
   const saved = within(
     screen.getByRole("region", { name: "ロードセル（10kg用）" }),
   );
-  expect(
-    (saved.getByLabelText("無荷重時の値（counts）") as HTMLInputElement).value,
-  ).toBe("100000");
+  const savedZero = saved.getByLabelText(
+    "無荷重時の値（counts）",
+  ) as HTMLInputElement;
+  expect(savedZero.value).toBe("100000");
   fireEvent.click(saved.getByRole("button", { name: "校正を削除" }));
   expect(saved.getByText("未設定")).toBeTruthy();
+  expect(savedZero.value).toBe("");
+  expect(document.activeElement).toBe(savedZero);
   expect(
     within(
       screen.getByRole("region", { name: "ロードセル（5kg用）" }),
