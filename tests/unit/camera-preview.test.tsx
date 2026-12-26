@@ -59,7 +59,14 @@ test("loads a local frame, preserves controls during seek and displays coverage"
     .mockImplementationOnce(() => Promise.resolve(Response.json(fixture(1))))
     .mockImplementationOnce(() => Promise.resolve(Response.json(fixture())));
   vi.stubGlobal("fetch", fetch);
-  render(<CameraPreview origin={origin} sample={sample} stale={false} />);
+  render(
+    <CameraPreview
+      origin={origin}
+      source="simulation"
+      sample={sample}
+      stale={false}
+    />,
+  );
 
   await screen.findByText("合成映像");
   expect(screen.getByRole("img")).toBeTruthy();
@@ -96,7 +103,14 @@ test("allows retry after a disconnected or unavailable camera", async () => {
       .mockResolvedValueOnce(new Response("", { status: 422 }))
       .mockResolvedValueOnce(Response.json(fixture())),
   );
-  render(<CameraPreview origin={origin} sample={null} stale={false} />);
+  render(
+    <CameraPreview
+      origin={origin}
+      source="simulation"
+      sample={null}
+      stale={false}
+    />,
+  );
   await screen.findByRole("alert");
   fireEvent.click(screen.getByRole("button", { name: "再試行" }));
   await screen.findByRole("alert");
@@ -162,4 +176,71 @@ test("pairing rejects a different device, source, time, or stale sample", () => 
   expect(piPairing(frame, { ...sample, observed_at: "" }, false)).toContain(
     "時刻が一致しません",
   );
+});
+
+test("keeps measured frames in the measured tab and fetches the newest capture", async () => {
+  const id = "a".repeat(32);
+  const captured = {
+    ...fixture(),
+    source: "measured",
+    footage: "capture",
+    session_id: id,
+    capture_id: id,
+  };
+  const measured = { ...sample, source: "measured" as const };
+  const fetch = vi
+    .fn()
+    .mockImplementationOnce(() => Promise.resolve(Response.json(captured)))
+    .mockImplementationOnce(() =>
+      Promise.resolve(
+        Response.json({ ...captured, frame_index: 2, frame_count: 3 }),
+      ),
+    )
+    .mockImplementationOnce(() => Promise.resolve(Response.json(captured)));
+  vi.stubGlobal("fetch", fetch);
+  const view = render(
+    <CameraPreview
+      origin={origin}
+      source="measured"
+      sample={measured}
+      stale={false}
+    />,
+  );
+  await screen.findByText("実機取得（Pi）");
+  fireEvent.click(screen.getByRole("button", { name: "最新フレーム" }));
+  await screen.findByText("3 / 3");
+  expect(fetch.mock.calls[1][0]).toBe(`${origin}/api/v1/preview?frame=latest`);
+  view.unmount();
+  render(
+    <CameraPreview
+      origin={origin}
+      source="simulation"
+      sample={sample}
+      stale={false}
+    />,
+  );
+  await screen.findByText(
+    "表示中のデータ種別に対応するカメラ映像はありません。",
+  );
+  expect(screen.queryByRole("img")).toBeNull();
+});
+
+test("labels a simulated capture distinctly", async () => {
+  const id = "b".repeat(32);
+  const captured = {
+    ...fixture(),
+    footage: "capture",
+    session_id: id,
+    capture_id: id,
+  };
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(captured)));
+  render(
+    <CameraPreview
+      origin={origin}
+      source="simulation"
+      sample={null}
+      stale={false}
+    />,
+  );
+  await screen.findByText("模擬取得（Pi）");
 });
