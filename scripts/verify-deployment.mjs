@@ -10,7 +10,7 @@ const pages = [
     file: "index.html",
     requiredText: [
       "ユキミル",
-      '<meta property="og:image" content="https://yukimiru.iy0306.com/social-card.png?v=logo"',
+      '<meta property="og:image" content="https://yukimiru.iy0306.com/social-card.png?v=lucide"',
       '<meta name="twitter:card" content="summary_large_image"',
     ],
   },
@@ -46,7 +46,7 @@ const checks = [
     headers: { RSC: "1" },
   })),
   {
-    path: "/social-card.png?v=logo",
+    path: "/social-card.png?v=lucide",
     file: "social-card.png",
     contentType: "image/png",
   },

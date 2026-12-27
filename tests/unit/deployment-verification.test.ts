@@ -9,7 +9,7 @@ const robots = '<meta name="robots" content="noindex"/>';
 const fixtures: Record<string, string> = {
   "index.html":
     `ユキミル${robots}` +
-    '<meta property="og:image" content="https://yukimiru.iy0306.com/social-card.png?v=logo"/>' +
+    '<meta property="og:image" content="https://yukimiru.iy0306.com/social-card.png?v=lucide"/>' +
     '<meta name="twitter:card" content="summary_large_image"/>',
   "settings/index.html": `積雪深の設定${robots}`,
   "history/index.html": `計測の履歴${robots}`,
@@ -92,7 +92,7 @@ test("retries all checks when a public HTTP 200 still contains the previous rele
     ),
   );
   expect(console.warn).toHaveBeenCalledWith(
-    expect.stringContaining("/social-card.png?v=logo: HTTP 503"),
+    expect.stringContaining("/social-card.png?v=lucide: HTTP 503"),
   );
   expect(console.log).toHaveBeenCalledWith(
     expect.stringContaining("attempt 2"),

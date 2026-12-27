@@ -26,7 +26,7 @@ export const metadata: Metadata = {
     type: "website",
     images: [
       {
-        url: "/social-card.png?v=logo",
+        url: "/social-card.png?v=lucide",
         width: 1200,
         height: 630,
         alt: "ユキミルのロゴ",
@@ -41,7 +41,7 @@ export const metadata: Metadata = {
       "屋根雪の計測データと積雪深、降雪・除雪の見通しを確認できます。",
     images: [
       {
-        url: "/social-card.png?v=logo",
+        url: "/social-card.png?v=lucide",
         alt: "ユキミルのロゴ",
       },
     ],
