@@ -157,6 +157,7 @@
   }
   .overlay[data-target="dashboard"] .callout {
     --overview-width: min(360px, 100% - 24px);
+    position: fixed;
     position-anchor: --yukimiru-tour-overview;
     top: calc(anchor(bottom) + 16px);
     bottom: auto;

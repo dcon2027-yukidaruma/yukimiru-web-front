@@ -141,7 +141,14 @@ test("paints the first step before loading the application scripts", async ({
   const panel = page.locator('section[aria-label="ガイドツアー"]');
   const overview = page.locator('[data-tutorial-target="dashboard"]');
   await expect(panel.getByText("1 / 3")).toBeVisible();
+  const mobile = (await panel.boundingBox())!;
   expect(
-    (await panel.boundingBox())!.y + (await panel.boundingBox())!.height,
-  ).toBeLessThan((await overview.boundingBox())!.y);
+    (await overview.boundingBox())!.y - mobile.y - mobile.height,
+  ).toBeCloseTo(12, 0);
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const desktop = (await overview.boundingBox())!;
+  expect(
+    (await panel.boundingBox())!.y - desktop.y - desktop.height,
+  ).toBeCloseTo(16, 0);
 });
