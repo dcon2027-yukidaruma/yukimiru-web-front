@@ -14,8 +14,7 @@ import {
   type ReactNode,
 } from "react";
 import styles from "./first-visit-tour.module.css";
-
-const storageKey = "yukimiru-first-visit-tour-v1";
+import { tutorialStorageKey } from "./first-visit-tour-bootstrap";
 const progressId = "tutorial-progress";
 const descriptionId = "tutorial-description";
 
@@ -54,19 +53,16 @@ export function TutorialProvider({ children }: { children: ReactNode }) {
   const opener = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => {
-      let firstVisit = false;
-      try {
-        if (localStorage.getItem(storageKey) !== "1") {
-          localStorage.setItem(storageKey, "1");
-          firstVisit = true;
-        }
-      } catch {
-        // A browser that cannot remember the visit still supports manual replay.
+    let firstVisit = false;
+    try {
+      if (localStorage.getItem(tutorialStorageKey) !== "1") {
+        localStorage.setItem(tutorialStorageKey, "1");
+        firstVisit = true;
       }
-      setVisible((current) => current ?? firstVisit);
-    }, 0);
-    return () => window.clearTimeout(timer);
+    } catch {
+      // A browser that cannot remember the visit still supports manual replay.
+    }
+    setVisible((current) => current ?? firstVisit);
   }, []);
 
   const open = useCallback((button: HTMLButtonElement) => {
@@ -86,7 +82,9 @@ export function TutorialProvider({ children }: { children: ReactNode }) {
   return (
     <TutorialContext.Provider value={{ open, blocking: visible !== false }}>
       {children}
-      {visible && <Tutorial onDismiss={dismiss} />}
+      {visible !== false && (
+        <Tutorial onDismiss={dismiss} pending={visible === null} />
+      )}
     </TutorialContext.Provider>
   );
 }
@@ -140,7 +138,13 @@ function placement(target: HTMLElement) {
   };
 }
 
-function Tutorial({ onDismiss }: { onDismiss: () => void }) {
+function Tutorial({
+  onDismiss,
+  pending,
+}: {
+  onDismiss: () => void;
+  pending: boolean;
+}) {
   const pathname = usePathname();
   const [index, setIndex] = useState(0);
   const [position, setPosition] = useState<ReturnType<typeof placement> | null>(
@@ -153,6 +157,7 @@ function Tutorial({ onDismiss }: { onDismiss: () => void }) {
   const isLast = index === steps.length - 1;
 
   useLayoutEffect(() => {
+    if (pending) return;
     const target = document.querySelector<HTMLElement>(
       `[data-tutorial-target="${step.target}"]`,
     );
@@ -195,9 +200,10 @@ function Tutorial({ onDismiss }: { onDismiss: () => void }) {
       window.removeEventListener("resize", update);
       window.removeEventListener("scroll", update);
     };
-  }, [step.target, pathname]);
+  }, [step.target, pathname, pending]);
 
   useEffect(() => {
+    if (pending) return;
     function handleKey(event: KeyboardEvent) {
       if (event.altKey || event.ctrlKey || event.metaKey) return;
       if (event.key === "Escape") {
@@ -221,13 +227,16 @@ function Tutorial({ onDismiss }: { onDismiss: () => void }) {
     }
     document.addEventListener("keydown", handleKey);
     return () => document.removeEventListener("keydown", handleKey);
-  }, [onDismiss]);
+  }, [onDismiss, pending]);
 
   return (
     <div
       className={styles.overlay}
       style={position?.style}
       data-side={position?.side}
+      data-target={step.target}
+      data-pending={pending ? "" : undefined}
+      inert={pending}
     >
       <div className={styles.backdrop} aria-hidden="true">
         {position && (

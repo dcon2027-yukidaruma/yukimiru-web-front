@@ -1,0 +1,12 @@
+{
+  "$schema": "https://schemas.agentskills.io/discovery/0.2.0/schema.json",
+  "skills": [
+    {
+      "name": "yukimiru-guide",
+      "type": "skill-md",
+      "description": "Find roof-snow observations and history and interpret their units and limitations.",
+      "url": "/.well-known/agent-skills/yukimiru-guide/SKILL.md",
+      "digest": "sha256:63caa9db0b67c2bb006874ae5f64c9ae8695e393d42d0e45773231c16c8f5280"
+    }
+  ]
+}

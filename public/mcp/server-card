@@ -1,0 +1,10 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json",
+  "name": "com.iy0306.yukimiru/guide",
+  "version": "1.0.0",
+  "description": "Read the Yukimiru roof-snow dashboard guide and search its usage instructions.",
+  "websiteUrl": "https://yukimiru.iy0306.com",
+  "remotes": [
+    { "type": "streamable-http", "url": "https://yukimiru.iy0306.com/mcp" }
+  ]
+}

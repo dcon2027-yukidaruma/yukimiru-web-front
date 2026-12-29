@@ -34,7 +34,6 @@ describe("Static Assets fallbacks", () => {
   test("leaves current asset matches to the platform and never reads R2 for missing ordinary files", async () => {
     const { request, get, fetch } = setup();
     for (const path of [
-      "/",
       "/settings/",
       "/history/",
       "/index.txt",
@@ -43,6 +42,14 @@ describe("Static Assets fallbacks", () => {
       expect((await request(path)).status).toBe(404);
     expect(get).not.toHaveBeenCalled();
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  test("serves HTML at the home URL by default", async () => {
+    const { request, fetch } = setup();
+    expect((await request("/?view=all")).status).toBe(200);
+    expect(fetch.mock.calls[0][0].url).toBe(
+      "https://yukimiru.iy0306.com/?view=all",
+    );
   });
 
   test("retains shared immutable chunks across releases", async () => {

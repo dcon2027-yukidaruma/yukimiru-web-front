@@ -1,0 +1,22 @@
+{
+  "linkset": [
+    {
+      "anchor": "https://api.yukimiru.iy0306.com/api/v1/dashboard",
+      "service-doc": [
+        {
+          "href": "https://github.com/dcon2027-yukidaruma/yukimiru-web-sv/blob/main/docs/api.md"
+        }
+      ],
+      "status": [{ "href": "https://api.yukimiru.iy0306.com/healthz" }]
+    },
+    {
+      "anchor": "https://api.yukimiru.iy0306.com/api/v1/history/view",
+      "service-doc": [
+        {
+          "href": "https://github.com/dcon2027-yukidaruma/yukimiru-web-sv/blob/main/docs/api.md"
+        }
+      ],
+      "status": [{ "href": "https://api.yukimiru.iy0306.com/healthz" }]
+    }
+  ]
+}

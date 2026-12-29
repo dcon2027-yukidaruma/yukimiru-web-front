@@ -13,6 +13,7 @@ const fixtures: Record<string, string> = {
     '<meta name="twitter:card" content="summary_large_image"/>',
   "settings/index.html": `積雪深の設定${robots}`,
   "history/index.html": `計測の履歴${robots}`,
+  "agent-guide.md": "# ユキミル",
   "index.txt": "root payload",
   "settings/index.txt": "settings payload",
   "history/index.txt": "history payload",
@@ -44,15 +45,21 @@ afterEach(async () => {
 function publishedFile(url: URL, init: RequestInit) {
   const path = url.pathname;
   const file =
-    path === "/history" || path === "/settings"
-      ? `${path.slice(1)}/index.html`
-      : path.endsWith("/")
-        ? `${path.slice(1)}index.html`
-        : path.slice(1);
+    path === "/" && new Headers(init.headers).get("Accept") === "text/markdown"
+      ? "agent-guide.md"
+      : path === "/history" || path === "/settings"
+        ? `${path.slice(1)}/index.html`
+        : path.endsWith("/")
+          ? `${path.slice(1)}index.html`
+          : path.slice(1);
   const headers = new Headers({ "CF-Ray": "test-ray" });
   if (file.endsWith(".html")) {
     headers.set("Content-Type", "text/html; charset=utf-8");
     headers.set("X-Robots-Tag", "noindex");
+  } else if (file.endsWith(".md")) {
+    headers.set("Content-Type", "text/markdown; charset=utf-8");
+    headers.set("X-Robots-Tag", "noindex");
+    headers.set("Vary", "Accept");
   } else if (file.endsWith(".txt")) {
     expect(new Headers(init.headers).get("RSC")).toBe("1");
     expect(url.searchParams.get("_rsc")).toBe("verify");
@@ -85,7 +92,7 @@ test("retries all checks when a public HTTP 200 still contains the previous rele
 
   await verifyDeployment({ directory, attempts: 2, retryDelay: 0 });
 
-  expect(fetchMock).toHaveBeenCalledTimes(24);
+  expect(fetchMock).toHaveBeenCalledTimes(26);
   expect(console.warn).toHaveBeenCalledWith(
     expect.stringContaining(
       "/history/: HTTP 200, CF-Ray test-ray: SHA-256 mismatch",
@@ -112,7 +119,7 @@ test("fails if any navigation payload still mismatches after the final attempt",
   await expect(
     verifyDeployment({ directory, attempts: 2, retryDelay: 0 }),
   ).rejects.toThrow("retry limit");
-  expect(fetchMock).toHaveBeenCalledTimes(24);
+  expect(fetchMock).toHaveBeenCalledTimes(26);
   expect(console.warn).toHaveBeenCalledWith(
     expect.stringContaining("/settings/__next._tree.txt?_rsc=verify"),
   );
@@ -122,6 +129,8 @@ test("rejects matching files with invalid response headers", async () => {
   vi.stubGlobal("fetch", async (url: URL, init: RequestInit) => {
     const file = publishedFile(url, init);
     if (url.pathname === "/history/") file.headers.delete("X-Robots-Tag");
+    if (new Headers(init.headers).get("Accept") === "text/markdown")
+      file.headers.delete("Vary");
     if (url.pathname === "/_next/static/media/roof_renderer_bg.a1b2c3d4.wasm") {
       file.headers.set("Content-Type", "text/plain");
     }
@@ -136,5 +145,8 @@ test("rejects matching files with invalid response headers", async () => {
   );
   expect(console.warn).toHaveBeenCalledWith(
     expect.stringContaining("unexpected content type text/plain"),
+  );
+  expect(console.warn).toHaveBeenCalledWith(
+    expect.stringContaining("missing Vary: Accept"),
   );
 });

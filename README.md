@@ -4,6 +4,12 @@
 
 すべての公開ページに`noindex`のメタタグとHTTPヘッダーを設定しています。共有リンクにはOpen GraphとTwitterカードのメタデータを設定し、`public/social-card.png`（1,200×630px）を提供します。
 
+## エージェント向けの利用案内
+
+トップページを `Accept: text/markdown` で取得すると、ユキミルの利用案内を Markdown で読めます。`/.well-known/search?q=履歴` はこの案内を検索します。最新の計測値や履歴が必要な場合は [API カタログ](https://yukimiru.iy0306.com/.well-known/api-catalog)から読み取り専用APIを選びます。
+
+[MCP と A2A の接続ガイド](https://yukimiru.iy0306.com/auth.md)と[エージェントスキル](https://yukimiru.iy0306.com/.well-known/agent-skills/index.json)も公開しています。これらの案内はログイン不要で、計測機器や設定の変更は行いません。検索エンジンの掲載は `noindex` で制御し、利用案内の検索対象はユキミルが配信する説明文に限ります。
+
 ## ローカル開発
 
 Node.js 24.15以上、npm、Rustupを使います。3DレンダラーはRust 1.91.1と`wasm32-unknown-unknown`でビルドし、wasm-bindgen CLI 0.2.105でブラウザー用バインディングを生成します。`nvm`を使用する場合は`nvm use`でこのリポジトリの指定バージョンに切り替えます。

@@ -1,0 +1,27 @@
+{
+  "name": "Yukimiru Guide",
+  "description": "Answers questions about finding and interpreting Yukimiru rooftop snow readings using the site's usage guide.",
+  "version": "1.0.0",
+  "supportedInterfaces": [
+    {
+      "url": "https://yukimiru.iy0306.com/a2a",
+      "protocolBinding": "JSONRPC",
+      "protocolVersion": "1.0"
+    }
+  ],
+  "capabilities": { "streaming": false, "pushNotifications": false },
+  "defaultInputModes": ["text/plain"],
+  "defaultOutputModes": ["text/plain"],
+  "skills": [
+    {
+      "id": "lookup-yukimiru-guide",
+      "name": "Look up the Yukimiru guide",
+      "description": "Find the dashboard, history, settings, forecast and read-only API documentation.",
+      "tags": ["roof-snow", "documentation"],
+      "examples": [
+        "計測履歴はどこですか？",
+        "How do I access the measurement API?"
+      ]
+    }
+  ]
+}

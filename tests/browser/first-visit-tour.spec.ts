@@ -129,3 +129,19 @@ test("starts the 3D model after the first-visit tour is dismissed", async ({
   expect(modelRequests).toHaveLength(1);
   await expect(model.locator("canvas")).toBeVisible();
 });
+
+test("paints the first step before loading the application scripts", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route("**/_next/static/chunks/**", (route) => route.abort());
+  await page.goto("/");
+
+  // The pre-rendered tour remains inert until the navigation can receive focus.
+  const panel = page.locator('section[aria-label="ガイドツアー"]');
+  const overview = page.locator('[data-tutorial-target="dashboard"]');
+  await expect(panel.getByText("1 / 3")).toBeVisible();
+  expect(
+    (await panel.boundingBox())!.y + (await panel.boundingBox())!.height,
+  ).toBeLessThan((await overview.boundingBox())!.y);
+});

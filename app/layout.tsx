@@ -10,11 +10,17 @@ import "@openameba/spindle-ui/InlineNotification/InlineNotification.css";
 import "./globals.css";
 import { MeasurementSourceProvider } from "./measurement-page";
 import { TutorialProvider } from "./first-visit-tour";
+import { tutorialBootstrap } from "./first-visit-tour-bootstrap";
 
 export const metadata: Metadata = {
   title: "ユキミル | 屋根雪モニター",
   description: "屋根雪の観測値と降雪・除雪の見通しを確認できます。",
   robots: { index: false },
+  other: {
+    "agent:endpoint": "https://yukimiru.iy0306.com/.well-known/search",
+    "agent:instructions":
+      "Search Yukimiru usage instructions with the q parameter.",
+  },
   metadataBase: new URL("https://yukimiru.iy0306.com"),
   openGraph: {
     title: "ユキミル | 屋根雪モニター",
@@ -50,8 +56,12 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="ja">
+    <html lang="ja" suppressHydrationWarning>
       <body>
+        <script
+          // biome-ignore lint/security/noDangerouslySetInnerHtml: This fixed script only reads the local tour preference before first paint.
+          dangerouslySetInnerHTML={{ __html: tutorialBootstrap }}
+        />
         <TutorialProvider>
           <MeasurementSourceProvider>{children}</MeasurementSourceProvider>
         </TutorialProvider>

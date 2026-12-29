@@ -1,0 +1,23 @@
+{
+  "specVersion": "1.0",
+  "entries": [
+    {
+      "identifier": "urn:air:yukimiru.iy0306.com:guide:mcp",
+      "type": "application/mcp-server-card+json",
+      "url": "https://yukimiru.iy0306.com/mcp/server-card",
+      "displayName": "Yukimiru guide MCP server"
+    },
+    {
+      "identifier": "urn:air:yukimiru.iy0306.com:guide:a2a",
+      "type": "application/a2a-agent-card+json",
+      "url": "https://yukimiru.iy0306.com/.well-known/agent-card.json",
+      "displayName": "Yukimiru guide A2A agent"
+    },
+    {
+      "identifier": "urn:air:yukimiru.iy0306.com:observations:api",
+      "type": "application/linkset+json",
+      "url": "https://yukimiru.iy0306.com/.well-known/api-catalog",
+      "displayName": "Read-only observation APIs"
+    }
+  ]
+}
