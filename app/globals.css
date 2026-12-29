@@ -196,6 +196,9 @@ p {
   text-decoration: none;
   white-space: nowrap;
 }
+.site-navigation a[data-tutorial-target="dashboard"] {
+  anchor-name: --yukimiru-tour-overview;
+}
 .site-navigation a[aria-current="page"] {
   color: var(--accent-ink);
   font-weight: bold;

@@ -46,6 +46,14 @@ const checks = [
     headers: { RSC: "1" },
   })),
   {
+    path: "/",
+    file: "agent-guide.md",
+    headers: { Accept: "text/markdown" },
+    contentType: "text/markdown",
+    noindex: true,
+    varyAccept: true,
+  },
+  {
     path: "/social-card.png?v=lucide",
     file: "social-card.png",
     contentType: "image/png",
@@ -81,6 +89,16 @@ async function verifyFile(origin, check) {
   }
   if (check.noindex && response.headers.get("x-robots-tag") !== "noindex") {
     throw new Error(`${context}: missing X-Robots-Tag: noindex`);
+  }
+  if (
+    check.varyAccept &&
+    !response.headers
+      .get("vary")
+      ?.toLowerCase()
+      .split(",")
+      .some((name) => name.trim() === "accept")
+  ) {
+    throw new Error(`${context}: missing Vary: Accept`);
   }
   for (const required of check.requiredText ?? []) {
     if (!actual.includes(required)) {

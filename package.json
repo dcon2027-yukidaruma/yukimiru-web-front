@@ -23,6 +23,7 @@
   },
   "dependencies": {
     "@datadog/browser-rum": "7.22.0",
+    "@modelcontextprotocol/sdk": "1.32.3",
     "@openameba/spindle-tokens": "1.10.0",
     "@openameba/spindle-ui": "3.6.0",
     "@sentry/browser": "11.29.0",

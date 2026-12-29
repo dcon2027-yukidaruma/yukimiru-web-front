@@ -1,11 +1,8 @@
+import { markdownHome, prefersMarkdown, searchGuide } from "./agent-guide.js";
+
 const worker = {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (request.method !== "GET" && request.method !== "HEAD")
-      return new Response("Method not allowed", {
-        status: 405,
-        headers: { Allow: "GET, HEAD" },
-      });
     let path;
     try {
       path = decodeURIComponent(url.pathname);
@@ -17,7 +14,21 @@ const worker = {
       path.includes("\\")
     )
       return new Response("Invalid path", { status: 400 });
-    // Normal assets are served without invoking this script. Preserve the
+    if (path === "/mcp" || path === "/a2a") {
+      const { handleAgentProtocol } = await import("./agent-protocols.js");
+      return handleAgentProtocol(request, env.STATIC, path);
+    }
+    if (request.method !== "GET" && request.method !== "HEAD")
+      return new Response("Method not allowed", {
+        status: 405,
+        headers: { Allow: "GET, HEAD" },
+      });
+    if (path === "/")
+      return prefersMarkdown(request.headers.get("Accept") ?? "")
+        ? markdownHome(request, env.STATIC)
+        : env.STATIC.fetch(request);
+    if (path === "/.well-known/search") return searchGuide(request, env.STATIC);
+    // Other matching assets are served without invoking this script. Preserve the
     // two previously supported slashless URLs and old content-hashed chunks.
     if (path === "/settings" || path === "/history") {
       url.pathname = path + "/";

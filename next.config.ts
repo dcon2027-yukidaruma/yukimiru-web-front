@@ -5,6 +5,7 @@ const nextConfig: NextConfig = {
   trailingSlash: true,
   productionBrowserSourceMaps: process.env.BROWSER_COVERAGE === "1",
   devIndicators: false,
+  experimental: { inlineCss: true },
   webpack(config, { dev, isServer, webpack }) {
     if (!dev && !isServer) {
       config.plugins.push(

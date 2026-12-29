@@ -4,6 +4,9 @@
 
 /
   X-Robots-Tag: noindex
+  Vary: Accept
+  Content-Signal: search=no, ai-input=yes, ai-train=no
+  Link: </agent-guide.md>; rel="alternate"; type="text/markdown", </.well-known/api-catalog>; rel="api-catalog", </.well-known/ai-catalog.json>; rel="ai-catalog"
 
 /settings/
   X-Robots-Tag: noindex
@@ -16,3 +19,28 @@
 
 /_next/static/*
   Cache-Control: public, max-age=31536000, immutable
+
+/.well-known/*
+  X-Robots-Tag: noindex
+
+/.well-known/api-catalog
+  Content-Type: application/linkset+json
+
+/.well-known/ai-catalog.json
+  Content-Type: application/ai-catalog+json
+
+/mcp/server-card
+  Content-Type: application/mcp-server-card+json
+  X-Robots-Tag: noindex
+
+/*.md
+  Content-Type: text/markdown; charset=utf-8
+  X-Robots-Tag: noindex
+
+/agent-guide.md
+  Vary: Accept
+  Content-Signal: search=no, ai-input=yes, ai-train=no
+  Link: </.well-known/api-catalog>; rel="api-catalog", </.well-known/ai-catalog.json>; rel="ai-catalog"
+
+/sitemap.xml
+  X-Robots-Tag: noindex

@@ -1,4 +1,7 @@
 import * as Sentry from "@sentry/browser";
+import { registerGuideTool } from "./app/register-guide-tool";
+
+registerGuideTool();
 
 const environment = process.env.NEXT_PUBLIC_ENVIRONMENT || "development";
 const version = process.env.NEXT_PUBLIC_RELEASE;
