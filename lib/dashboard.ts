@@ -387,7 +387,7 @@ export function parseDashboard(
   return stale === data.stale ? data : { ...data, stale };
 }
 
-function compareObservationTimes(left: string, right: string) {
+export function compareObservationTimes(left: string, right: string) {
   // Date.parse only retains milliseconds; the API preserves microseconds.
   const fraction = (value: string) =>
     Number((value.match(/\.(\d+)/)?.[1] ?? "").padEnd(9, "0").slice(3, 9));

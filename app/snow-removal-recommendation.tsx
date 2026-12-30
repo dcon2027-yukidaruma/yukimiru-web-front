@@ -4,7 +4,11 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Button } from "@openameba/spindle-ui/Button";
 import { InputLabel } from "@openameba/spindle-ui/Form/InputLabel";
 import { TextField } from "@openameba/spindle-ui/Form/TextField";
-import { formatValue, type Source } from "../lib/dashboard";
+import {
+  compareObservationTimes,
+  formatValue,
+  type Source,
+} from "../lib/dashboard";
 import {
   defaultSnowRemovalThreshold,
   fetchSnowRemovalRecommendation,
@@ -53,11 +57,15 @@ const measurementTime = new Intl.DateTimeFormat("ja-JP", {
 export function SnowRemovalRecommendation({
   source,
   demo,
+  observedAt,
 }: {
   source: Source;
   demo: boolean;
+  observedAt?: string;
 }) {
   const replay = source === "simulation" && !demo;
+  // Only a new measured sample invalidates the query, not a server clock tick.
+  const measuredAt = source === "measured" ? observedAt : undefined;
   return (
     <section className="section" aria-labelledby="snow-recommendation-heading">
       <div className="section-heading">
@@ -73,31 +81,47 @@ export function SnowRemovalRecommendation({
       {replay ? (
         <p className="empty">再生データでは除雪日時の提案を利用できません。</p>
       ) : (
-        <RecommendationQuery key={source} source={source} />
+        <RecommendationQuery
+          key={measuredAt ?? source}
+          source={source}
+          measuredAt={measuredAt}
+        />
       )}
     </section>
   );
 }
 
-function RecommendationQuery({ source }: { source: Source }) {
+function RecommendationQuery({
+  source,
+  measuredAt,
+}: {
+  source: Source;
+  measuredAt?: string;
+}) {
   const [request, setRequest] = useState({
     threshold: defaultSnowRemovalThreshold,
   });
   const [recommendation, setRecommendation] = useState<
-    Recommendation | "error" | null
+    Recommendation | "error" | "behind" | null
   >(null);
 
   useEffect(() => {
     const controller = new AbortController();
     fetchSnowRemovalRecommendation(source, request.threshold, controller.signal)
       .then((result) => {
-        if (!controller.signal.aborted) setRecommendation(result);
+        if (controller.signal.aborted) return;
+        // Live updates can arrive before the corresponding stored sample.
+        const behind =
+          measuredAt &&
+          result.latest &&
+          compareObservationTimes(result.latest.observed_at, measuredAt) < 0;
+        setRecommendation(behind ? "behind" : result);
       })
       .catch(() => {
         if (!controller.signal.aborted) setRecommendation("error");
       });
     return () => controller.abort();
-  }, [source, request]);
+  }, [source, measuredAt, request]);
 
   function refresh(threshold: number) {
     setRecommendation(null);
@@ -141,6 +165,8 @@ function RecommendationQuery({ source }: { source: Source }) {
         <div role="status" aria-atomic="true">
           {recommendation === null ? (
             <p>除雪日時の提案を読み込んでいます…</p>
+          ) : recommendation === "behind" ? (
+            <p>最新の計測が提案に反映されていません。</p>
           ) : recommendation === "error" ? (
             <p>除雪日時の提案を取得できませんでした。</p>
           ) : (
@@ -150,7 +176,7 @@ function RecommendationQuery({ source }: { source: Source }) {
             />
           )}
         </div>
-        {recommendation === "error" && (
+        {(recommendation === "error" || recommendation === "behind") && (
           <Button
             type="button"
             size="medium"
@@ -161,7 +187,7 @@ function RecommendationQuery({ source }: { source: Source }) {
           </Button>
         )}
       </div>
-      {recommendation && recommendation !== "error" && (
+      {recommendation && typeof recommendation === "object" && (
         <RecommendationDetails recommendation={recommendation} />
       )}
     </>
