@@ -37,7 +37,7 @@ const roofHighlights = roofSeries
   .filter(({ sensor }) => sensor === "ds18b20" || sensor === "am2302")
   .map((metric) => ({
     ...metric,
-    label: metric.sensor === "ds18b20" ? "防水温度" : "筐体内" + metric.label,
+    label: metric.sensor === "ds18b20" ? "防水温度" : `筐体内${metric.label}`,
   }));
 
 export function ReadingHighlights({
@@ -56,7 +56,7 @@ export function ReadingHighlights({
         {items.map((metric) => {
           const state = data ? sensorState(data, metric.sensor) : null;
           return (
-            <div key={metric.sensor + ":" + metric.key}>
+            <div key={`${metric.sensor}:${metric.key}`}>
               <dt>{metric.label}</dt>
               <dd>
                 {data ? (

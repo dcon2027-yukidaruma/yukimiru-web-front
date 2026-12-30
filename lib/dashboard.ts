@@ -212,8 +212,11 @@ export function usesRoofProbe(source?: Source, device = deviceId) {
   return source === "measured" && device === "roof-01";
 }
 
-const probe = sensors.find(({ id }) => id === "ds18b20")!;
-const enclosure = sensors.find(({ id }) => id === "am2302")!;
+const probe = sensors.find(({ id }) => id === "ds18b20");
+const enclosure = sensors.find(({ id }) => id === "am2302");
+if (!probe || !enclosure) {
+  throw new Error("roof-01の温度センサー定義がありません。");
+}
 export const roofSensors: Sensor[] = [
   {
     ...probe,
