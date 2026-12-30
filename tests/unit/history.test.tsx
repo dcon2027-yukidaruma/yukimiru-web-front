@@ -193,3 +193,22 @@ test("dedicated history page loads through shared measurement source", async () 
   expect(container.querySelector(".skeleton")).toBeNull();
   expect(screen.getByRole("table")).toBeTruthy();
 });
+
+test("legacy history keeps enclosure readings separate and preserves the default for other devices", () => {
+  function historyFor(device_id: string) {
+    const source = "measured" as const;
+    const history = fixture.history.map((s) => ({ ...s, device_id, source }));
+    return { ...fixture, device_id, source, latest: history[0], history };
+  }
+  const { unmount } = render(<History data={historyFor("roof-01")} />);
+  const selected = () =>
+    (screen.getByLabelText("グラフの項目") as HTMLSelectElement).value;
+  expect(selected()).toBe("ds18b20:temperature_c");
+  expect(screen.getByText("表示できる履歴がありません。")).toBeTruthy();
+  unmount();
+  render(<History data={historyFor("roof-02")} />);
+  expect(selected()).toBe("am2302:temperature_c");
+  expect(
+    screen.getByRole("heading", { name: "気温・湿度 / 気温" }),
+  ).toBeTruthy();
+});

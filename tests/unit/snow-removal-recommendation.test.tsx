@@ -70,7 +70,10 @@ test("shows measured input and withholding reason without an editable threshold"
   render(<SnowRemovalRecommendation source="measured" demo={false} />);
   expect(await screen.findByText(/ロードセルが未校正/)).toBeTruthy();
   expect(screen.getByText("未取得")).toBeTruthy();
-  expect(screen.getByText("69.8 %RH")).toBeTruthy();
+  expect(screen.queryByText("69.8 %RH")).toBeNull();
+  expect(screen.queryByText("-4.5 ℃")).toBeNull();
+  expect(screen.getByText("屋外用プローブ温度")).toBeTruthy();
+  expect(screen.getByText("-3.2 ℃")).toBeTruthy();
   expect(screen.queryByText("除雪の候補日時")).toBeNull();
   expect(screen.queryByRole("spinbutton")).toBeNull();
   expect(fetch.mock.calls[0][0].searchParams.get("source")).toBe("measured");
@@ -221,13 +224,13 @@ function measuredPanel(observedAt?: string) {
   );
 }
 
-function measuredResponse(observed_at: string, humidity_percent: number) {
+function measuredResponse(observed_at: string, probe_temperature_c: number) {
   return Response.json({
     ...measuredUnavailableRecommendation,
     latest: {
       ...measuredUnavailableRecommendation.latest,
       observed_at,
-      humidity_percent,
+      probe_temperature_c,
     },
   });
 }
@@ -238,19 +241,19 @@ test("loads the first measurement after an empty result and ignores duplicate ob
     .mockResolvedValueOnce(
       Response.json({ ...measuredUnavailableRecommendation, latest: null }),
     )
-    .mockResolvedValueOnce(measuredResponse(initialTime, 70.1))
-    .mockResolvedValueOnce(measuredResponse(nextTime, 72.3));
+    .mockResolvedValueOnce(measuredResponse(initialTime, -0.1))
+    .mockResolvedValueOnce(measuredResponse(nextTime, 2.3));
   vi.stubGlobal("fetch", fetch);
   const { rerender } = render(measuredPanel());
   await screen.findByText(/ロードセルが未校正/);
   expect(screen.queryByText("最新の入力値")).toBeNull();
   rerender(measuredPanel(initialTime));
-  await screen.findByText("70.1 %RH");
+  await screen.findByText("-0.1 ℃");
   rerender(measuredPanel(initialTime));
   expect(fetch).toHaveBeenCalledTimes(2);
   rerender(measuredPanel(nextTime));
-  expect(screen.queryByText("70.1 %RH")).toBeNull();
-  await screen.findByText("72.3 %RH");
+  expect(screen.queryByText("-0.1 ℃")).toBeNull();
+  await screen.findByText("2.3 ℃");
   expect(
     screen
       .getByText("最新の入力値")
@@ -265,40 +268,40 @@ test("discards delayed measured responses after a newer observation and a tab sw
   const fetch = vi
     .fn<typeof globalThis.fetch>()
     .mockReturnValueOnce(first.promise)
-    .mockResolvedValueOnce(measuredResponse(nextTime, 72.3))
+    .mockResolvedValueOnce(measuredResponse(nextTime, 2.3))
     .mockReturnValueOnce(third.promise)
     .mockResolvedValueOnce(Response.json(candidateRecommendation));
   vi.stubGlobal("fetch", fetch);
   const { rerender } = render(measuredPanel(initialTime));
   rerender(measuredPanel(nextTime));
-  await screen.findByText("72.3 %RH");
+  await screen.findByText("2.3 ℃");
   expect(fetch.mock.calls[0][1]?.signal?.aborted).toBe(true);
-  await act(async () => first.resolve(measuredResponse(initialTime, 70.1)));
-  expect(screen.getByText("72.3 %RH")).toBeTruthy();
+  await act(async () => first.resolve(measuredResponse(initialTime, -0.1)));
+  expect(screen.getByText("2.3 ℃")).toBeTruthy();
   rerender(measuredPanel("2026-12-30T01:01:00Z"));
   rerender(<SnowRemovalRecommendation source="simulation" demo />);
   await screen.findByText("除雪の候補日時");
   expect(fetch.mock.calls[2][1]?.signal?.aborted).toBe(true);
   await act(async () =>
-    third.resolve(measuredResponse("2026-12-30T01:01:00Z", 71.6)),
+    third.resolve(measuredResponse("2026-12-30T01:01:00Z", 1.6)),
   );
-  expect(screen.queryByText("71.6 %RH")).toBeNull();
+  expect(screen.queryByText("1.6 ℃")).toBeNull();
   expect(screen.getByText("除雪の候補日時")).toBeTruthy();
 });
 
 test("never presents a lagging stored sample as current and permits a manual retry after HTTP failure", async () => {
   const fetch = vi
     .fn<typeof globalThis.fetch>()
-    .mockResolvedValueOnce(measuredResponse(initialTime, 70.1))
+    .mockResolvedValueOnce(measuredResponse(initialTime, -0.1))
     .mockResolvedValueOnce(new Response(null, { status: 503 }))
-    .mockResolvedValueOnce(measuredResponse(nextTime, 72.3));
+    .mockResolvedValueOnce(measuredResponse(nextTime, 2.3));
   vi.stubGlobal("fetch", fetch);
   render(measuredPanel(nextTime));
   await screen.findByText(/最新の計測が提案に反映されていません/);
-  expect(screen.queryByText("70.1 %RH")).toBeNull();
+  expect(screen.queryByText("-0.1 ℃")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "再試行" }));
   await screen.findByText(queryError);
   fireEvent.click(screen.getByRole("button", { name: "再試行" }));
-  await screen.findByText("72.3 %RH");
+  await screen.findByText("2.3 ℃");
   expect(fetch).toHaveBeenCalledTimes(3);
 });

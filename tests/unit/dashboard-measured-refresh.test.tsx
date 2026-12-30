@@ -94,7 +94,7 @@ const card = (name: string) =>
   screen.getByRole("heading", { name }).closest("article")!.textContent;
 const check = (a: number) => {
   expect(screen.getByText(formatTime(t(a)))).toBeTruthy();
-  expect(card("気温・湿度")).toContain("81.3");
+  expect(card("Pi筐体内の温湿度")).toContain("81.3");
   expect(card("曲げ・反射センサー")).toContain("1.634");
   for (const [cell, n] of [
     [10, 11000],
@@ -122,14 +122,23 @@ test("5 channels, no camera, no ultrasonic: probe lost and recovered while all f
   mount();
   await screen.findByText(/ロードセルが未校正/);
   check(0);
-  expect(card("防水温度")).toContain("-1.3");
+  const shelf = screen.getByLabelText("主要な最新計測値");
+  const temperatures = () =>
+    Array.from(shelf.querySelectorAll("dd"), (el) => el.textContent);
+  expect(
+    Array.from(shelf.querySelectorAll("dt"), (el) => el.textContent),
+  ).toEqual(["防水温度", "筐体内温度", "筐体内湿度"]);
+  expect(temperatures()).toEqual(["-1.3℃", "-2.3℃", "81.3%"]);
+  expect(card("防水温度（屋外用）")).toContain("-1.3");
   await update(data(80, true));
+  expect(temperatures()).toEqual(["―℃", "-2.3℃", "81.3%"]);
   check(80);
-  expect(card("防水温度")).toContain("未接続");
-  expect(card("防水温度")).not.toContain("-1.3");
+  expect(card("防水温度（屋外用）")).toContain("未接続");
+  expect(card("防水温度（屋外用）")).not.toContain("-1.3");
   await update(data(160));
   check(160);
-  expect(card("防水温度")).toContain("-1.3");
+  expect(temperatures()[0]).toBe("-1.3℃");
+  expect(card("防水温度（屋外用）")).toContain("-1.3");
 });
 test("stale measured data over ten minutes and recovery", async () => {
   current = data(0, false, 601);
@@ -196,7 +205,7 @@ test("recommendation clears the missing probe and then restores it", async () =>
   mount();
   await screen.findByText(/ロードセルが未校正/);
   const probe = () =>
-    screen.getByText("プローブ温度").nextElementSibling?.textContent;
+    screen.getByText("屋外用プローブ温度").nextElementSibling?.textContent;
   expect(probe()).toBe("-1.3 ℃");
   await update(data(80, true));
   expect(probe()).toBe("未取得");

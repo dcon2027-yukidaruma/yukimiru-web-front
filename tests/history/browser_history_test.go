@@ -24,7 +24,8 @@ func TestExportBrowserHistory(t *testing.T) {
 		err := store.Save(t.Context(), api.Sample{
 			DeviceID: "roof-01", Source: api.SourceMeasured, ObservedAt: reading.at,
 			Readings: map[string]api.Reading{
-				"am2302": {Status: "ok", Values: map[string]any{"temperature_c": reading.temp, "humidity_percent": 80.0}},
+				"am2302":  {Status: "ok", Values: map[string]any{"temperature_c": 24.5, "humidity_percent": 80.0}},
+				"ds18b20": {Status: "ok", Values: map[string]any{"temperature_c": reading.temp}},
 			},
 		})
 		if err != nil {

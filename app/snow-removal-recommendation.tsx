@@ -6,6 +6,7 @@ import { InputLabel } from "@openameba/spindle-ui/Form/InputLabel";
 import { TextField } from "@openameba/spindle-ui/Form/TextField";
 import {
   compareObservationTimes,
+  usesRoofProbe,
   formatValue,
   type Source,
 } from "../lib/dashboard";
@@ -188,7 +189,10 @@ function RecommendationQuery({
         )}
       </div>
       {recommendation && typeof recommendation === "object" && (
-        <RecommendationDetails recommendation={recommendation} />
+        <RecommendationDetails
+          recommendation={recommendation}
+          source={source}
+        />
       )}
     </>
   );
@@ -246,11 +250,28 @@ function RecommendationSummary({
   );
 }
 
+// Previous API versions put the enclosure readings in the outdoor fields.
+// Never present them as ambient inputs for this installation.
+const roofInputs = recommendationInputMetrics
+  .filter(
+    ({ key }) => key !== "air_temperature_c" && key !== "humidity_percent",
+  )
+  .map((metric) =>
+    metric.key === "probe_temperature_c"
+      ? { ...metric, label: "屋外用プローブ温度" }
+      : metric,
+  );
+
 function RecommendationDetails({
   recommendation,
+  source,
 }: {
   recommendation: Recommendation;
+  source: Source;
 }) {
+  const inputs = usesRoofProbe(source)
+    ? roofInputs
+    : recommendationInputMetrics;
   const { as_of: asOf, latest, slots } = recommendation;
   return (
     <div className={styles.details}>
@@ -290,7 +311,7 @@ function RecommendationDetails({
             {measurementTime.format(Date.parse(latest.observed_at))}
           </time>
           <dl className={styles.metrics}>
-            {recommendationInputMetrics.map(({ key, label, unit, digits }) => (
+            {inputs.map(({ key, label, unit, digits }) => (
               <div key={key}>
                 <dt>{label}</dt>
                 <dd>

@@ -186,3 +186,36 @@ test("history renders exact aggregates, pages on the server and checks for new a
   expect(requests[6].searchParams.get("state")).toBe("missing");
   expect(requests[6].searchParams.has("since")).toBe(false);
 });
+
+test("roof-01 measured history requests the probe first and labels enclosure metrics without changing their IDs", async () => {
+  vi.stubGlobal("RTCPeerConnection", undefined);
+  vi.stubGlobal("EventSource", Events);
+  const requests: URL[] = [];
+  vi.stubGlobal("fetch", async (url: URL) => {
+    requests.push(new URL(url));
+    return Response.json(full);
+  });
+  sessionStorage.setItem("yukimiru-replay-mode", "1");
+  render(
+    <MeasurementSourceProvider>
+      <HistoryPage />
+    </MeasurementSourceProvider>,
+  );
+  await screen.findByLabelText("計測の集計");
+  fireEvent.click(screen.getByRole("tab", { name: "実測" }));
+  await screen.findByRole("heading", { name: "防水温度（屋外用） / 温度" });
+  expect(requests.at(-1)?.searchParams.get("source")).toBe("measured");
+  expect(requests.at(-1)?.searchParams.get("metric")).toBe(
+    "ds18b20:temperature_c",
+  );
+  fireEvent.change(screen.getByLabelText("グラフの項目"), {
+    target: { value: "am2302:temperature_c" },
+  });
+  await screen.findByRole("heading", { name: "Pi筐体内の温湿度 / 温度" });
+  expect(requests.at(-1)?.searchParams.get("metric")).toBe(
+    "am2302:temperature_c",
+  );
+  expect(
+    screen.getByRole("option", { name: "Pi筐体内の温湿度 / 湿度" }),
+  ).toBeTruthy();
+});

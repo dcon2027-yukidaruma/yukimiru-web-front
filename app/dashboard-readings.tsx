@@ -7,6 +7,9 @@ import {
   formatValue,
   loadCellCapacity,
   readValue,
+  roofSensors,
+  roofSeries,
+  usesRoofProbe,
   sensors,
   sensorState,
   series,
@@ -30,6 +33,13 @@ const highlights = [
   { ...distanceCmMetric, sensor: "hc_sr04", label: "超音波距離" },
 ];
 
+const roofHighlights = roofSeries
+  .filter(({ sensor }) => sensor === "ds18b20" || sensor === "am2302")
+  .map((metric) => ({
+    ...metric,
+    label: metric.sensor === "ds18b20" ? "防水温度" : "筐体内" + metric.label,
+  }));
+
 export function ReadingHighlights({
   data,
   showingPreviousReading,
@@ -37,13 +47,16 @@ export function ReadingHighlights({
   data: Dashboard | null;
   showingPreviousReading: boolean;
 }) {
+  const items = usesRoofProbe(data?.source, data?.device_id)
+    ? roofHighlights
+    : highlights;
   return (
     <div className="feature-shelf" aria-label="主要な最新計測値">
       <dl>
-        {highlights.map((metric) => {
+        {items.map((metric) => {
           const state = data ? sensorState(data, metric.sensor) : null;
           return (
-            <div key={metric.key}>
+            <div key={metric.sensor + ":" + metric.key}>
               <dt>{metric.label}</dt>
               <dd>
                 {data ? (
@@ -100,7 +113,12 @@ export function SensorReadings({
         </p>
       )}
       <div className="sensor-grid">
-        {(demo ? demoSensors : sensors).map((sensor) => (
+        {(demo
+          ? demoSensors
+          : usesRoofProbe(data?.source, data?.device_id)
+            ? roofSensors
+            : sensors
+        ).map((sensor) => (
           <SensorCard
             key={sensor.id}
             sensor={sensor}
