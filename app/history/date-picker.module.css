@@ -37,6 +37,8 @@
   color: var(--accent-ink);
 }
 .calendar {
+  margin: 0;
+  color: inherit;
   position: absolute;
   inset-inline-start: var(--calendar-offset, 0);
   top: calc(100% + 8px);
@@ -117,14 +119,14 @@
   font-size: 15px;
   font-variant-numeric: tabular-nums;
 }
-.grid td:first-child .day {
+.grid :where(td:first-child) .day {
   color: var(--color-text-caution);
 }
-.grid td:last-child .day {
+.grid :where(td:last-child) .day {
   color: color-mix(in srgb, var(--expressive-blue) 67%, var(--text));
 }
 .day[aria-current="date"] {
-  box-shadow: inset 0 0 0 1px var(--line);
+  box-shadow: inset 0 0 0 2px var(--accent-ink);
 }
 .navigation button:hover,
 .day:hover,

@@ -3,6 +3,7 @@ import {
   cleanup,
   fireEvent,
   render,
+  renderHook,
   screen,
   waitFor,
   within,
@@ -10,7 +11,7 @@ import {
 import { afterEach, expect, test, vi } from "vitest";
 import { HistoryPage } from "../../app/history/history-page";
 import { MeasurementSourceProvider } from "../../app/measurement-page";
-import { applyHistoryView } from "../../lib/history-view";
+import { applyHistoryView, useHistoryView } from "../../lib/history-view";
 
 const date = "2026-12-22T00:00:00Z";
 const nextDate = "2026-12-22T00:01:00Z";
@@ -95,6 +96,112 @@ test("replaces only the changed buckets and removes empty buckets", () => {
       unchanged: true,
     }).buckets,
   ).toBe(next.buckets);
+});
+
+test("merges successive deltas while reading and clears deferred records on filter change", async () => {
+  vi.stubGlobal("RTCPeerConnection", undefined);
+  vi.stubGlobal("EventSource", Events);
+  const later = "2026-12-22T00:02:00Z";
+  const responses = [
+    full,
+    {
+      ...full,
+      revision: "2",
+      reset: false,
+      records: [{ ...record, date: nextDate }],
+      record_dates: [nextDate, date],
+    },
+    {
+      ...full,
+      revision: "3",
+      reset: false,
+      records: [{ ...record, date: later }],
+      record_dates: [later, nextDate, date],
+    },
+    { ...full, revision: "4" },
+    { ...full, revision: "5", records: [] },
+  ];
+  const requests: URL[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: URL) => {
+      requests.push(url);
+      return Response.json(responses.shift());
+    }),
+  );
+  sessionStorage.setItem("yukimiru-replay-mode", "1");
+  render(
+    <MeasurementSourceProvider>
+      <HistoryPage />
+    </MeasurementSourceProvider>,
+  );
+  const table = await screen.findByRole("table");
+  const dates = () =>
+    Array.from(table.querySelectorAll("time"), (time) => time.dateTime);
+  vi.stubGlobal("scrollY", 900);
+  fireEvent.scroll(window);
+  await act(async () => Events.current.refresh());
+  await act(async () => Events.current.refresh());
+  expect(requests[2].searchParams.get("since")).toBe("2");
+  expect(dates()).toEqual([date]);
+  expect(screen.getByText(/自動で反映/)).toBeTruthy();
+  vi.stubGlobal("scrollY", 0);
+  fireEvent.scroll(window);
+  expect(dates()).toEqual([later, nextDate, date]);
+  expect(screen.queryByText(/自動で反映/)).toBeNull();
+  vi.stubGlobal("scrollY", 900);
+  await act(async () => Events.current.refresh());
+  expect(screen.getByText(/自動で反映/)).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("状態"), {
+    target: { value: "missing" },
+  });
+  await waitFor(() => expect(requests).toHaveLength(5));
+  vi.stubGlobal("scrollY", 0);
+  fireEvent.scroll(window);
+  expect(dates()).toEqual([]);
+  expect(screen.queryByText(/自動で反映/)).toBeNull();
+});
+
+test("pages from the visible revision and never applies an older deferred page after navigation", async () => {
+  vi.stubGlobal("RTCPeerConnection", undefined);
+  vi.stubGlobal("EventSource", Events);
+  const fetch = vi.fn(async (url: URL) => {
+    if (url.searchParams.get("mode") === "page")
+      return Response.json({ ...full, page: 1, revision: "2" });
+    if (url.searchParams.has("since"))
+      return Response.json({
+        ...full,
+        revision: "2",
+        records: [{ ...record, date: nextDate }],
+      });
+    return Response.json({
+      ...full,
+      revision: fetch.mock.calls.length === 1 ? "1" : "3",
+    });
+  });
+  vi.stubGlobal("fetch", fetch);
+  const { result } = renderHook(() =>
+    useHistoryView("simulation", {
+      metric: "am2302:temperature_c",
+      start: "",
+      end: "",
+      state: "all",
+    }),
+  );
+  await waitFor(() => expect(result.current.data?.revision).toBe("1"));
+  vi.stubGlobal("scrollY", 900);
+  await act(async () => Events.current.refresh());
+  expect(result.current.autoApply).toBe(true);
+  await act(async () => result.current.onPageChange(1));
+  expect(fetch.mock.calls[2][0].searchParams.get("snapshot")).toBe("1");
+  expect(result.current.autoApply).toBe(false);
+  vi.stubGlobal("scrollY", 0);
+  fireEvent.scroll(window);
+  expect(result.current.data?.page).toBe(1);
+  expect(result.current.pending).toBe(true);
+  await act(async () => result.current.resetPage());
+  expect(result.current.data?.revision).toBe("3");
+  expect(result.current.pending).toBe(false);
 });
 
 test("history renders exact aggregates, pages on the server and checks for new arrivals while paging", async () => {

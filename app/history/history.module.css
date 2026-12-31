@@ -1,5 +1,6 @@
 .history {
   min-width: 0;
+  overflow-anchor: none;
 }
 .stale {
   color: var(--warning-ink);

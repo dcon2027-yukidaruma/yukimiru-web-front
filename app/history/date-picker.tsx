@@ -12,6 +12,7 @@ import Calendar from "@openameba/spindle-ui/Icon/Calendar";
 import ChevronLeft from "@openameba/spindle-ui/Icon/ChevronLeft";
 import ChevronRight from "@openameba/spindle-ui/Icon/ChevronRight";
 import { formatHistoryDate } from "../../lib/history";
+import { Dialog } from "../dialog";
 import styles from "./date-picker.module.css";
 
 const weekdays = ["日", "月", "火", "水", "木", "金", "土"];
@@ -82,7 +83,7 @@ export function DatePicker({
   const id = useId();
   const fieldRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const panelRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDialogElement>(null);
   const dayRef = useRef<HTMLButtonElement>(null);
   const focusDay = useRef(false);
   const pointerActive = useRef(false);
@@ -229,7 +230,7 @@ export function DatePicker({
           setOpen(false);
       }}
       onKeyDown={(event) => {
-        if (open && event.key === "Escape") {
+        if (open && !event.defaultPrevented && event.key === "Escape") {
           event.preventDefault();
           event.stopPropagation();
           close();
@@ -261,11 +262,12 @@ export function DatePicker({
         <Calendar aria-hidden="true" focusable="false" />
       </button>
       {open && (
-        <div
+        <Dialog
           ref={panelRef}
           className={styles.calendar}
           id={id + "-calendar"}
-          role="dialog"
+          modal={false}
+          onDismiss={close}
           aria-label={label + "のカレンダー"}
         >
           <div className={styles.header}>
@@ -336,7 +338,7 @@ export function DatePicker({
           >
             指定なし
           </button>
-        </div>
+        </Dialog>
       )}
     </div>
   );

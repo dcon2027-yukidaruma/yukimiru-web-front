@@ -3,6 +3,7 @@ export default defineConfig({
   test: {
     include: ["tests/unit/**/*.test.{ts,tsx}"],
     environment: "jsdom",
+    setupFiles: ["./tests/dialog-setup.ts"],
     coverage: {
       provider: "v8",
       include: [
@@ -11,6 +12,7 @@ export default defineConfig({
         "app/dashboard-readings.tsx",
         "app/camera-preview.tsx",
         "app/measurement-page.tsx",
+        "app/dialog.tsx",
         "app/history/**/*.tsx",
         "app/site-header.tsx",
         "app/first-visit-tour.tsx",

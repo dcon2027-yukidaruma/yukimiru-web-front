@@ -178,6 +178,7 @@ test("calibrates both measured cells from new readings and shows kg through navi
     path: testInfo.outputPath("load-calibration-mobile.png"),
   });
   await ten.getByRole("button", { name: "校正を削除" }).click();
+  await page.getByRole("button", { name: "削除する" }).click();
   await expect(ten.getByText("未設定", { exact: true })).toBeVisible();
   await expect(five.getByText("設定済み", { exact: true })).toBeVisible();
   await page.getByRole("link", { name: "概要", exact: true }).click();
@@ -212,6 +213,12 @@ test("validates manually supplied calibration references when live readings are 
   await save.click();
   await expect(zero).toBeFocused();
   await expect(zero).toHaveAttribute("aria-invalid", "true");
+  await zero.fill("-8388608");
+  await save.click();
+  await expect(card.getByRole("alert")).toContainText(
+    "-8388607以上8388606以下の整数",
+  );
+  await expect(card.getByRole("alert")).toContainText("再計測");
   await zero.fill("200000");
   await weight.fill("6");
   await save.click();
@@ -220,6 +227,12 @@ test("validates manually supplied calibration references when live readings are 
   await weight.fill("1");
   await save.click();
   await expect(loaded).toBeFocused();
+  await loaded.fill("8388607");
+  await save.click();
+  await expect(card.getByRole("alert")).toContainText(
+    "-8388607以上8388606以下の整数",
+  );
+  await expect(card.getByRole("alert")).toContainText("再計測");
   await loaded.fill("200000");
   await save.click();
   await expect(card.getByRole("alert")).toContainText("異なる計測値");
@@ -227,5 +240,9 @@ test("validates manually supplied calibration references when live readings are 
   await save.click();
   await expect(card.getByText("設定済み", { exact: true })).toBeVisible();
   await card.getByRole("button", { name: "校正を削除" }).click();
+  await page.getByRole("button", { name: "キャンセル" }).click();
+  await expect(card.getByText("設定済み", { exact: true })).toBeVisible();
+  await card.getByRole("button", { name: "校正を削除" }).click();
+  await page.getByRole("button", { name: "削除する" }).click();
   await expect(card.getByText("未設定", { exact: true })).toBeVisible();
 });

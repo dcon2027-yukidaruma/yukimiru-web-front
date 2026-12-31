@@ -1,6 +1,7 @@
 "use client";
 
 import { Button } from "@openameba/spindle-ui/Button";
+import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   createContext,
@@ -13,8 +14,10 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
+import { Dialog } from "./dialog";
 import styles from "./first-visit-tour.module.css";
 import { tutorialStorageKey } from "./first-visit-tour-bootstrap";
+
 const progressId = "tutorial-progress";
 const descriptionId = "tutorial-description";
 
@@ -70,14 +73,18 @@ export function TutorialProvider({ children }: { children: ReactNode }) {
     setVisible(true);
   }, []);
 
-  const dismiss = useCallback(() => {
-    setVisible(false);
+  const dismiss = useCallback(() => setVisible(false), []);
+  const wasVisible = useRef(false);
+  useLayoutEffect(() => {
+    const dismissed = wasVisible.current && !visible;
+    wasVisible.current = !!visible;
+    if (!dismissed) return;
     const destination = opener.current?.isConnected
       ? opener.current
       : document.getElementById("main");
     destination?.focus({ preventScroll: true });
     opener.current = null;
-  }, []);
+  }, [visible]);
 
   return (
     <TutorialContext.Provider value={{ open, blocking: visible !== false }}>
@@ -103,7 +110,7 @@ export function TutorialTrigger() {
   );
 }
 
-function placement(target: HTMLElement) {
+function placement(target: HTMLAnchorElement) {
   const rect = target.getBoundingClientRect();
   const width = document.documentElement.clientWidth || window.innerWidth;
   const height = window.innerHeight;
@@ -123,6 +130,7 @@ function placement(target: HTMLElement) {
   const side = top > height - bottom ? "above" : "below";
 
   return {
+    href: target.pathname,
     side,
     style: {
       "--tour-left": `${left}px`,
@@ -150,18 +158,16 @@ function Tutorial({
   const [position, setPosition] = useState<ReturnType<typeof placement> | null>(
     null,
   );
-  const panel = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
-  const activeTarget = useRef<HTMLElement | null>(null);
+  const activeTarget = useRef<HTMLAnchorElement>(null);
   const step = steps[index];
   const isLast = index === steps.length - 1;
 
   useLayoutEffect(() => {
     if (pending) return;
-    const target = document.querySelector<HTMLElement>(
+    const target = document.querySelector<HTMLAnchorElement>(
       `[data-tutorial-target="${step.target}"]`,
     );
-    activeTarget.current = target;
     function update() {
       setPosition(target ? placement(target) : null);
     }
@@ -172,19 +178,11 @@ function Tutorial({
       return;
     }
 
-    const previousDescription = target.getAttribute("aria-describedby");
-    target.setAttribute(
-      "aria-describedby",
-      [previousDescription, progressId, descriptionId]
-        .filter(Boolean)
-        .join(" "),
-    );
     const rect = target.getBoundingClientRect();
     if (rect.top < 0 || rect.bottom > window.innerHeight) {
       target.scrollIntoView({ block: "nearest", behavior: "instant" });
       update();
     }
-    target.focus({ preventScroll: true });
 
     const observer = new ResizeObserver(update);
     observer.observe(target);
@@ -192,45 +190,20 @@ function Tutorial({
     window.addEventListener("scroll", update, { passive: true });
 
     return () => {
-      activeTarget.current = null;
-      if (previousDescription === null)
-        target.removeAttribute("aria-describedby");
-      else target.setAttribute("aria-describedby", previousDescription);
       observer.disconnect();
       window.removeEventListener("resize", update);
       window.removeEventListener("scroll", update);
     };
   }, [step.target, pathname, pending]);
 
-  useEffect(() => {
-    if (pending) return;
-    function handleKey(event: KeyboardEvent) {
-      if (event.altKey || event.ctrlKey || event.metaKey) return;
-      if (event.key === "Escape") {
-        event.preventDefault();
-        onDismiss();
-      } else if (event.key === "Tab") {
-        const buttons = panel.current?.querySelectorAll<HTMLButtonElement>(
-          "button:not(:disabled)",
-        );
-        const target = activeTarget.current;
-        const controls = [...(target ? [target] : []), ...(buttons ?? [])];
-        const current = controls.indexOf(document.activeElement as HTMLElement);
-        const next = event.shiftKey
-          ? current <= 0
-            ? controls.length - 1
-            : current - 1
-          : (current + 1) % controls.length;
-        event.preventDefault();
-        controls[next]?.focus();
-      }
-    }
-    document.addEventListener("keydown", handleKey);
-    return () => document.removeEventListener("keydown", handleKey);
-  }, [onDismiss, pending]);
+  useLayoutEffect(() => {
+    activeTarget.current?.focus({ preventScroll: true });
+  }, [position?.href, pathname]);
 
   return (
-    <div
+    <Dialog
+      aria-label="使い方"
+      onDismiss={onDismiss}
       className={styles.overlay}
       style={position?.style}
       data-side={position?.side}
@@ -245,12 +218,22 @@ function Tutorial({
             <div className={styles.shadeBottom} />
             <div className={styles.shadeLeft} />
             <div className={styles.shadeRight} />
-            <div className={styles.highlight} />
           </>
         )}
       </div>
+      {/* The original navigation is inert behind the modal. Keep its highlighted link operable. */}
+      {position && (
+        <Link
+          ref={activeTarget}
+          href={position.href}
+          prefetch={false}
+          className={styles.highlight}
+          aria-label={step.title}
+          aria-describedby={`${progressId} ${descriptionId}`}
+        />
+      )}
       <div className={styles.callout}>
-        <section className={styles.panel} ref={panel} aria-label="ガイドツアー">
+        <section className={styles.panel} aria-label="ガイドツアー">
           <div className={styles.header}>
             <span>ガイドツアー</span>
             <span id={progressId}>
@@ -286,6 +269,6 @@ function Tutorial({
           </div>
         </section>
       </div>
-    </div>
+    </Dialog>
   );
 }

@@ -60,6 +60,11 @@ test.each(["実測", "デモ・再生"])(
       region.getByRole("button", { name: "設定を削除" }),
     );
     await user.keyboard("{Enter}");
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "キャンセル" }),
+    );
+    await user.tab();
+    await user.keyboard("{Enter}");
     expect(status.textContent).toBe("設定を削除しました。");
     expect(document.activeElement).toBe(distance);
     expect(distance.value).toBe("");
@@ -85,6 +90,8 @@ test("storage errors keep focus on the attempted action and preserve the inputs"
   vi.spyOn(Storage.prototype, "removeItem").mockImplementationOnce(() => {
     throw new Error("blocked");
   });
+  await user.keyboard("{Enter}");
+  await user.tab();
   await user.keyboard("{Enter}");
   expect(region.getByRole("status").textContent).toContain("削除できません");
   expect(document.activeElement).toBe(remove);

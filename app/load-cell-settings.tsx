@@ -14,6 +14,7 @@ import { formatHistoryTime } from "../lib/history";
 import { countsRange, loadKg } from "../lib/load-cell-calibration";
 import { useDashboard } from "../lib/use-dashboard";
 import { useLoadCellCalibrationForm } from "./use-load-cell-calibration-form";
+import { DeleteCalibration } from "./settings/delete-calibration";
 
 export function LoadCellCalibrationSettings() {
   const { data, error, live } = useDashboard("measured");
@@ -177,14 +178,13 @@ function LoadCellSettings({
             校正を保存
           </Button>
           {calibration && (
-            <Button
-              type="button"
-              variant="outlined"
-              size="medium"
-              onClick={clear}
-            >
-              校正を削除
-            </Button>
+            <DeleteCalibration
+              key={calibration.calibratedAt}
+              label="校正を削除"
+              title={`ロードセル（${capacity}kg用）の校正を削除しますか？`}
+              description="再び校正するまで、実測の概要と履歴には荷重（kg）の代わりに計測値（counts）が表示されます。この操作は取り消せません。"
+              onDelete={clear}
+            />
           )}
         </div>
       </form>

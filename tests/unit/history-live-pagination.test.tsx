@@ -1,10 +1,13 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { History } from "../../app/history/history-page";
 import { mergeLiveReading } from "../../lib/dashboard";
 import { fixture } from "../fixtures";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 function sample(minute: number, second = 0) {
   return {
@@ -36,6 +39,37 @@ function click(name: string) {
 }
 
 const refresh = "最新の記録を反映して先頭へ";
+
+test("holds visible rows while scrolled and applies only the latest records at the top", () => {
+  const { rerender } = render(<History data={dashboard(50)} />);
+  const original = rows();
+  vi.stubGlobal("scrollY", 900);
+  fireEvent.scroll(window);
+  rerender(<History data={dashboard(51)} />);
+  rerender(<History data={dashboard(52)} />);
+  const held = rows();
+  original.forEach((row, i) => {
+    expect(held[i]).toBe(row);
+  });
+  expect(screen.getByText(/自動で反映/)).toBeTruthy();
+  vi.stubGlobal("scrollY", 0);
+  fireEvent.scroll(window);
+  expect(times().slice(0, 3)).toEqual(
+    [52, 51, 50].map((minute) => sample(minute).observed_at),
+  );
+  expect(screen.queryByText(refresh)).toBeNull();
+
+  vi.stubGlobal("scrollY", 900);
+  fireEvent.scroll(window);
+  rerender(<History data={dashboard(53)} />);
+  click("次へ");
+  vi.stubGlobal("scrollY", 0);
+  fireEvent.scroll(window);
+  expect(screen.getByText("26–50 / 52件")).toBeTruthy();
+  expect(screen.queryByText(/自動で反映/)).toBeNull();
+  click(refresh);
+  expect(times()[0]).toBe(sample(53).observed_at);
+});
 
 test("keeps all page boundaries until the reader applies live and delayed arrivals", () => {
   const initial = dashboard(75);

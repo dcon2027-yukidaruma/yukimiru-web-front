@@ -6,6 +6,7 @@ import { InputLabel } from "@openameba/spindle-ui/Form/InputLabel";
 import { InvalidMessage } from "@openameba/spindle-ui/Form/InvalidMessage";
 import { TextField } from "@openameba/spindle-ui/Form/TextField";
 import { deviceId, type Source } from "../lib/dashboard";
+import { DeleteCalibration } from "./settings/delete-calibration";
 import { calibrationTimestamp } from "../lib/freshness";
 import {
   storeRoofCalibration,
@@ -157,14 +158,13 @@ export function RoofDepthSettings({ source }: { source: Source }) {
             保存する
           </Button>
           {calibration && (
-            <Button
-              type="button"
-              size="medium"
-              variant="outlined"
-              onClick={clear}
-            >
-              設定を削除
-            </Button>
+            <DeleteCalibration
+              key={calibration.calibratedAt}
+              label="設定を削除"
+              title={`${label}の積雪深の設定を削除しますか？`}
+              description={`基準距離（${calibration.referenceDistanceCm}cm）を削除すると、再設定するまで${source === "measured" ? "実測" : "再生データ"}の積雪深を表示できません。この操作は取り消せません。`}
+              onDelete={clear}
+            />
           )}
         </div>
       </form>

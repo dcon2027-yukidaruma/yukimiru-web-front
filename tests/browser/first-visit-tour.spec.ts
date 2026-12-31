@@ -6,7 +6,7 @@ test("explains the three navigation links and remembers completion", async ({
   page,
 }) => {
   await page.goto("/settings/");
-  const navigation = page.getByRole("navigation", { name: "サイト内の移動" });
+  const navigation = page.getByRole("dialog", { name: "使い方" });
   const tour = page.getByRole("region", { name: "ガイドツアー" });
   const overview = navigation.getByRole("link", { name: "概要" });
   const history = navigation.getByRole("link", { name: "履歴" });
@@ -35,7 +35,9 @@ test("explains the three navigation links and remembers completion", async ({
   await expect(tour).toBeHidden();
   await expect(page.getByRole("button", { name: "使い方" })).toBeVisible();
   await expect(page.getByRole("main")).toBeFocused();
-  await expect(settings).not.toHaveAttribute("aria-describedby");
+  await expect(
+    page.getByRole("link", { name: "設定", exact: true }),
+  ).not.toHaveAttribute("aria-describedby");
   await expect(page).toHaveURL("/settings/");
   await page.reload();
   await expect(page.getByRole("button", { name: "使い方" })).toBeVisible();
@@ -48,14 +50,17 @@ test("positions the tour above mobile navigation, supports navigation and replay
   await page.setViewportSize({ width: 320, height: 568 });
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("/history/");
-  const navigation = page.getByRole("navigation", { name: "サイト内の移動" });
+  const navigation = page.getByRole("dialog", { name: "使い方" });
   const tour = page.getByRole("region", { name: "ガイドツアー" });
   const overview = navigation.getByRole("link", { name: "概要" });
   const settings = navigation.getByRole("link", { name: "設定" });
   const next = tour.getByRole("button", { name: "次へ" });
   await expect(overview).toBeFocused();
   await expect(next).toBeInViewport();
-  await expect(page.getByRole("button", { name: "使い方" })).toBeInViewport();
+  await expect(page.locator("dialog:modal")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "使い方", includeHidden: true }),
+  ).toBeInViewport();
   expect(await tour.evaluate((panel) => panel.scrollWidth)).toBe(
     await tour.evaluate((panel) => panel.clientWidth),
   );
@@ -69,9 +74,16 @@ test("positions the tour above mobile navigation, supports navigation and replay
   await expect(settings).toBeFocused();
   await expect(tour).toBeVisible();
   await page.setViewportSize({ width: 1280, height: 720 });
+  // The highlighted link and the panel are both repositioned on resize.
   await expect
-    .poll(async () => (await tour.boundingBox())!.y)
-    .toBeGreaterThan((await settings.boundingBox())!.y);
+    .poll(async () => {
+      const [panel, link] = await Promise.all([
+        tour.boundingBox(),
+        settings.boundingBox(),
+      ]);
+      return panel!.y - (link!.y + link!.height);
+    })
+    .toBeCloseTo(12, 0);
   await tour.getByRole("button", { name: "スキップ" }).click();
   await expect(tour).toBeHidden();
   await page.reload();
@@ -118,7 +130,10 @@ test("starts the 3D model after the first-visit tour is dismissed", async ({
   });
   await page.goto("/");
   const tour = page.getByRole("region", { name: "ガイドツアー" });
-  const model = page.getByRole("group", { name: /家の3Dモデル/ });
+  const model = page.getByRole("group", {
+    name: /家の3Dモデル/,
+    includeHidden: true,
+  });
   await expect(tour).toBeVisible();
   await tour.getByRole("button", { name: "次へ" }).click();
   await expect(model).toHaveAttribute("data-render-state", "loading");

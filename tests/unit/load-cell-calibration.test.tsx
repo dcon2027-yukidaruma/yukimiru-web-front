@@ -193,6 +193,7 @@ test("settings capture newer loaded readings, validate and persist both cells in
   ) as HTMLInputElement;
   expect(savedZero.value).toBe("100000");
   fireEvent.click(saved.getByRole("button", { name: "校正を削除" }));
+  fireEvent.click(screen.getByRole("button", { name: "削除する" }));
   expect(saved.getByText("未設定")).toBeTruthy();
   expect(savedZero.value).toBe("");
   expect(document.activeElement).toBe(savedZero);

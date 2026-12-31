@@ -33,6 +33,8 @@ test("the date calendar floats on desktop and expands within the mobile page", a
     name: "2026年12月21日月曜日",
   });
   await expect(defaultDay).toBeFocused();
+  await expect(defaultDay).toHaveAttribute("aria-current", "date");
+  await expect(defaultDay).toHaveCSS("box-shadow", /inset.*2px|2px.*inset/);
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("Enter");
   await expect(calendar).toHaveCount(0);
@@ -65,6 +67,14 @@ test("the date calendar floats on desktop and expands within the mobile page", a
   });
   await expect(selectedDay).toHaveAttribute("aria-pressed", "true");
   await expect(selectedDay).toHaveCSS("border-radius", "50%");
+  const selectedColor = await selectedDay.evaluate(
+    (element) => getComputedStyle(element).color,
+  );
+  await calendar.getByRole("button", { name: "2026年12月20日日曜日" }).click();
+  await start.click();
+  await expect(
+    calendar.getByRole("button", { name: "2026年12月20日日曜日" }),
+  ).toHaveCSS("color", selectedColor);
   await calendar.getByRole("button", { name: "次の月" }).click();
   await expect(calendar.getByRole("grid", { name: "2027 / 01" })).toBeVisible();
   await end.click();

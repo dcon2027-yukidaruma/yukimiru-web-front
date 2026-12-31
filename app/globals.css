@@ -601,6 +601,12 @@ summary {
   }
 }
 @media (max-width: 640px) {
+  html {
+    --bottom-nav-height: 60px;
+    scroll-padding-bottom: calc(
+      var(--bottom-nav-height) + env(safe-area-inset-bottom) + 8px
+    );
+  }
   .site-nav,
   .source-tabs-inner,
   .content {
@@ -625,7 +631,7 @@ summary {
     grid-template-columns: repeat(3, 1fr);
     align-items: stretch;
     gap: 0;
-    min-height: 60px;
+    min-height: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom));
     padding-bottom: env(safe-area-inset-bottom);
     border-top: 1px solid var(--line);
     background: var(--surface);
@@ -649,7 +655,8 @@ summary {
     fill: currentColor;
   }
   .content {
-    padding-block: 16px calc(96px + env(safe-area-inset-bottom));
+    padding-block: 16px
+      calc(var(--bottom-nav-height) + 36px + env(safe-area-inset-bottom));
   }
   .page-heading {
     margin-bottom: 12px;
@@ -987,6 +994,29 @@ summary {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+html:has(dialog:modal) {
+  overflow: hidden;
+}
+.delete-calibration {
+  max-width: min(26rem, 100% - 32px);
+  max-height: calc(100dvh - 32px);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 24px;
+  background: var(--surface);
+  color: var(--text);
+}
+.delete-calibration::backdrop {
+  background: rgb(0 0 0 / 56%);
+}
+.delete-calibration h2 {
+  font-size: 20px;
+  margin-bottom: 12px;
+}
+.delete-calibration .roof-calibration-actions {
+  justify-content: flex-end;
+  margin-top: 24px;
 }
 .roof-depth-settings [role="status"]:not(:empty) {
   margin-top: 12px;

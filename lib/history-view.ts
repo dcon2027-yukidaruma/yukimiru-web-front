@@ -231,7 +231,10 @@ export function useHistoryView(source: Source, selection: HistorySelection) {
   }>();
   const [failed, setFailed] = useState<typeof query>();
   const [loading, setLoading] = useState<typeof query>();
-  const [pending, setPending] = useState<typeof query>();
+  const [pending, setPending] = useState<{
+    query: typeof query;
+    auto: boolean;
+  }>();
   const [unsupported, setUnsupported] = useState(false);
   const operations = useRef<{
     refresh: () => void;
@@ -243,6 +246,7 @@ export function useHistoryView(source: Source, selection: HistorySelection) {
     if (unsupported || (query.start && query.end && query.start > query.end))
       return;
     let current: HistoryView | null = null;
+    let deferred: HistoryView | null = null;
     let frozen = false;
     let active: AbortController | null = null;
     let queued = false;
@@ -252,6 +256,17 @@ export function useHistoryView(source: Source, selection: HistorySelection) {
       current = view;
       setSnapshot({ query, view });
       setFailed(undefined);
+    }
+
+    function applyDeferred() {
+      if (!deferred) return;
+      show(deferred);
+      deferred = null;
+      setPending(undefined);
+    }
+
+    function onScroll() {
+      if (window.scrollY <= 0) applyDeferred();
     }
 
     async function load(kind: "refresh" | "page" | "reset", page = 0) {
@@ -264,6 +279,12 @@ export function useHistoryView(source: Source, selection: HistorySelection) {
       const controller = new AbortController();
       active = controller;
       if (kind !== "refresh" || !current) setLoading(query);
+      // An explicit page change must continue from the visible revision.
+      if (kind !== "refresh" && deferred) {
+        deferred = null;
+        frozen = true;
+        setPending({ query, auto: false });
+      }
       try {
         if (kind === "page" && current) {
           const before = current;
@@ -278,7 +299,7 @@ export function useHistoryView(source: Source, selection: HistorySelection) {
             throw new Error("履歴を取得できません。");
           if (result.revision !== before.revision) {
             frozen = true;
-            setPending(query);
+            setPending({ query, auto: false });
           }
           show({ ...before, records: result.records, page: result.page });
         } else if (
@@ -292,7 +313,7 @@ export function useHistoryView(source: Source, selection: HistorySelection) {
           if (controller.signal.aborted) return;
           if (result.revision !== current.revision) {
             frozen = true;
-            setPending(query);
+            setPending({ query, auto: false });
           }
           show({
             ...current,
@@ -300,7 +321,7 @@ export function useHistoryView(source: Source, selection: HistorySelection) {
             latest_at: result.latest_at ?? null,
           });
         } else {
-          const before = kind === "reset" ? null : current;
+          const before = kind === "reset" ? null : (deferred ?? current);
           const result = await requestView(
             source,
             query,
@@ -314,7 +335,20 @@ export function useHistoryView(source: Source, selection: HistorySelection) {
               : {},
           );
           if (controller.signal.aborted) return;
-          show(applyHistoryView(before, result));
+          const next = applyHistoryView(before, result);
+          if (
+            before &&
+            current?.records.length &&
+            window.scrollY > 0 &&
+            next.revision !== current.revision
+          ) {
+            // Continue merging deltas without moving the rows being read.
+            deferred = next;
+            setPending({ query, auto: true });
+            return;
+          }
+          deferred = null;
+          show(next);
           frozen = false;
           setPending(undefined);
         }
@@ -339,10 +373,12 @@ export function useHistoryView(source: Source, selection: HistorySelection) {
     operations.current = {
       refresh: () => void load("refresh"),
       page: (page) => void load("page", page),
-      reset: () => void load("reset"),
+      reset: () => (deferred ? applyDeferred() : void load("reset")),
     };
+    window.addEventListener("scroll", onScroll, { passive: true });
     void load("refresh");
     return () => {
+      window.removeEventListener("scroll", onScroll);
       disposed = true;
       active?.abort();
       operations.current = null;
@@ -414,7 +450,8 @@ export function useHistoryView(source: Source, selection: HistorySelection) {
     initialized: !!snapshot,
     error: failed === query,
     loading: loading === query,
-    pending: pending === query,
+    pending: pending?.query === query,
+    autoApply: pending?.query === query && pending.auto,
     unsupported,
     onPageChange: (page: number) => operations.current?.page(page),
     resetPage: () => operations.current?.reset(),
