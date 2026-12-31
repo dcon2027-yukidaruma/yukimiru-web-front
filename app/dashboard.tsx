@@ -12,7 +12,12 @@ import { useDashboard } from "../lib/use-dashboard";
 import { useMeasuredLoadCalibrations } from "../lib/load-cell-calibration-storage";
 import { ReadingHighlights, SensorReadings } from "./dashboard-readings";
 import type { OutlookRange } from "../lib/weather";
-import { type Dashboard, type Source, formatTime } from "../lib/dashboard";
+import {
+  type Dashboard,
+  type Source,
+  deviceId,
+  formatTime,
+} from "../lib/dashboard";
 
 export function DashboardPage() {
   const [range, setRange] = useState<OutlookRange>("24h");
@@ -101,6 +106,13 @@ function DashboardContent({
       <SnowOutlook
         range={range}
         onRangeChange={onRangeChange}
+        plateData={
+          source === "measured" && deviceId === "roof-01"
+            ? disconnected
+              ? null
+              : (data ?? null)
+            : undefined
+        }
         sampleAt={demo ? (demo.data?.server_time ?? null) : undefined}
       />
       {(!demo || demo.data) && (

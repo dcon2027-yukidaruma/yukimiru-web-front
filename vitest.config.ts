@@ -17,6 +17,7 @@ export default defineConfig({
         "app/data-sources.tsx",
         "app/settings/**/*.tsx",
         "app/weather-forecast.tsx",
+        "app/plate-forecast.tsx",
         "app/snow-removal-recommendation.tsx",
         "app/roof-*.{ts,tsx}",
         "app/load-cell-settings.tsx",
