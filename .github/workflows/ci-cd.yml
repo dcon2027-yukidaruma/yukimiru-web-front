@@ -149,9 +149,61 @@ jobs:
       - if: always()
         working-directory: backend
         run: docker compose --profile snowfall-prediction down -v
+  camera-emulator-integration:
+    name: EK-RA8P1 emulator integration (80% coverage)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: asari194617/ek-ra8p1-emulator
+          ref: edf71d9b5bd9c5ca0dfb84aadfa666d075c9a2d9
+          path: .camera-emulator
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: .camera-emulator/go.mod
+          cache-dependency-path: .camera-emulator/go.sum
+      - run: npm ci
+      - name: Build the emulator
+        working-directory: .camera-emulator
+        run: go build -o "$RUNNER_TEMP/ek-ra8p1-emulator" ./cmd/ek-ra8p1-emulator
+      - name: Exercise the camera API through the web client
+        shell: bash
+        env:
+          EK_RA8P1_EMULATOR_URL: http://127.0.0.1:8781
+        run: |
+          "$RUNNER_TEMP/ek-ra8p1-emulator" > "$RUNNER_TEMP/camera-emulator.log" 2>&1 &
+          emulator_pid=$!
+          trap 'kill "$emulator_pid" 2>/dev/null || true' EXIT
+          for _ in {1..25}; do
+            if curl --fail --silent "$EK_RA8P1_EMULATOR_URL/healthz" >/dev/null; then break; fi
+            sleep 1
+          done
+          curl --fail --silent --show-error "$EK_RA8P1_EMULATOR_URL/healthz"
+          npx --no-install vitest run --config vitest.camera.config.ts --coverage
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: camera-emulator-coverage
+          path: coverage/camera-emulator/
+          if-no-files-found: warn
   deploy:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: [frontend-quality, frontend-integration, frontend-e2e]
+    needs:
+      [
+        frontend-quality,
+        frontend-integration,
+        frontend-e2e,
+        camera-emulator-integration,
+      ]
     runs-on: ubuntu-latest
     environment: production
     concurrency:
