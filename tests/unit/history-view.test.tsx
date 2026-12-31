@@ -98,6 +98,39 @@ test("replaces only the changed buckets and removes empty buckets", () => {
   ).toBe(next.buckets);
 });
 
+test("announces an aging reading without moving focus or repeating the warning on each poll", async () => {
+  vi.stubGlobal("RTCPeerConnection", undefined);
+  vi.stubGlobal("EventSource", Events);
+  let current = full;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json(current)),
+  );
+  sessionStorage.setItem("yukimiru-replay-mode", "1");
+  render(
+    <MeasurementSourceProvider>
+      <HistoryPage />
+    </MeasurementSourceProvider>,
+  );
+  const metric = await screen.findByLabelText("グラフの項目");
+  metric.focus();
+  const status = screen.getByRole("status");
+  expect(status.textContent).toBe("");
+  expect(status.getAttribute("aria-atomic")).toBe("true");
+  current = { ...full, server_time: "2026-12-22T00:10:01Z" };
+  await act(async () => Events.current.refresh());
+  expect(screen.getByText("最新データの取得状況を確認してください。")).toBe(
+    status,
+  );
+  const warning = status.firstChild;
+  await act(async () => Events.current.refresh());
+  expect(status.firstChild).toBe(warning);
+  current = { ...current, revision: "2", latest_at: current.server_time };
+  await act(async () => Events.current.refresh());
+  expect(status.textContent).toBe("");
+  expect(document.activeElement).toBe(metric);
+});
+
 test("merges successive deltas while reading and clears deferred records on filter change", async () => {
   vi.stubGlobal("RTCPeerConnection", undefined);
   vi.stubGlobal("EventSource", Events);

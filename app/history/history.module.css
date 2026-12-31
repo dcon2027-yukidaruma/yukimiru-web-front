@@ -2,10 +2,16 @@
   min-width: 0;
   overflow-anchor: none;
 }
-.stale {
+.stale,
+.freshness {
   color: var(--warning-ink);
   font-size: 14px;
   margin-block: 12px;
+}
+.freshness:empty::before {
+  /* Reserve the actual wrapped height without announcing the warning early. */
+  content: attr(data-message);
+  visibility: hidden;
 }
 .filters {
   display: flex;

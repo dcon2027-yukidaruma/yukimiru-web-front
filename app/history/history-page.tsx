@@ -74,6 +74,20 @@ export function LegacyHistoryPage() {
   );
 }
 
+function HistoryWarning({ visible }: { visible: boolean }) {
+  const message = "最新データの取得状況を確認してください。";
+  return (
+    <p
+      role="status"
+      aria-atomic="true"
+      className={styles.freshness}
+      data-message={message}
+    >
+      {visible && message}
+    </p>
+  );
+}
+
 function BoundedHistoryContent({ source }: { source: Source }) {
   const [selection, setSelection] = useState(initialSelection);
   const loadCalibrations = useMeasuredLoadCalibrations(source);
@@ -96,9 +110,7 @@ function BoundedHistoryContent({ source }: { source: Source }) {
       {(!initialized || view.error) && (
         <MeasurementStatus data={data} error={view.error} />
       )}
-      {data && (stale || view.error) && (
-        <p className={styles.stale}>最新データの取得状況を確認してください。</p>
-      )}
+      <HistoryWarning visible={!!data && (stale || view.error)} />
       {!initialized && !view.error && !data && <HistorySkeleton />}
       {(initialized || data) && (
         <HistoryPanel
@@ -136,8 +148,10 @@ function HistoryContent({
         <MeasurementStatus data={data} error={error} />
       )}
       {!period && !data && !error && <HistorySkeleton />}
-      {data && (data.stale || error) && !data.history_pending && (
-        <p className={styles.stale}>最新データの取得状況を確認してください。</p>
+      {!demo && (
+        <HistoryWarning
+          visible={!!data && (data.stale || error) && !data.history_pending}
+        />
       )}
       {(data || period) && (
         <History

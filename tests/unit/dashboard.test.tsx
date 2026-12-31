@@ -232,7 +232,15 @@ describe("dashboard interactions", () => {
         .getByRole("tab", { name: "実測" })
         .getAttribute("aria-selected"),
     ).toBe("true");
-    expect(await screen.findByText(/まだ計測データがありません/)).toBeTruthy();
+    const readings = within(
+      screen.getByRole("region", { name: "現在の計測値" }),
+    );
+    const status = readings.getByRole("status");
+    expect(status.textContent).toBe("");
+    expect(await readings.findByText(/まだ計測データがありません/)).toBe(
+      status,
+    );
+    expect(status.getAttribute("aria-atomic")).toBe("true");
     const measuredStream = FakeEventSource.instances[0];
     expect(new URL(measuredStream.url).pathname).toBe("/api/v1/events");
     expect(new URL(measuredStream.url).searchParams.get("source")).toBe(
