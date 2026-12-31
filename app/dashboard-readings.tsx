@@ -82,6 +82,7 @@ export function SensorReadings({
   calibrations: LoadCellCalibrations;
   showingPreviousReading: boolean;
 }) {
+  const empty = data && !data.latest;
   return (
     <section className="section" aria-labelledby="sensors-heading">
       <div className="section-heading">
@@ -93,12 +94,14 @@ export function SensorReadings({
           <span className="badge warning">更新なし・要確認</span>
         )}
       </div>
-      {data && !data.latest && (
-        <p className="empty">
-          まだ計測データがありません。Raspberry
-          Piまたはエミュレーターからデータを送信してください。
-        </p>
-      )}
+      <p
+        role="status"
+        aria-atomic="true"
+        className={empty ? "empty" : undefined}
+      >
+        {empty &&
+          "まだ計測データがありません。Raspberry Piまたはエミュレーターからデータを送信してください。"}
+      </p>
       <div className="sensor-grid">
         {(demo ? demoSensors : sensors).map((sensor) => (
           <SensorCard

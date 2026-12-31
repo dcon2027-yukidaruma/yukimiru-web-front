@@ -98,7 +98,8 @@ test("keeps date and metric controls usable while waiting for the selected perio
   fireEvent.change(metric, { target: { value: "am2302:humidity_percent" } });
   selectEnd(20);
   expect(requests[1].url.searchParams.get("end")).toBe("2026-12-20");
-  expect(screen.getByRole("status").textContent).toContain("読み込んでいます");
+  const chart = within(screen.getByRole("region", { name: "計測値の推移" }));
+  expect(chart.getByRole("status").textContent).toContain("読み込んでいます");
   expectNoSummary();
   expect(document.querySelector(".chart-visual .skeleton")).toBeTruthy();
   expect(screen.queryByRole("table")).toBeNull();

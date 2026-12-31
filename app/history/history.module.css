@@ -2,10 +2,15 @@
   min-width: 0;
   overflow-anchor: none;
 }
-.stale {
+.stale,
+.freshness {
   color: var(--warning-ink);
   font-size: 14px;
   margin-block: 12px;
+}
+.freshness {
+  /* Keep the current row in place when a reading becomes stale. */
+  min-block-size: 1lh;
 }
 .filters {
   display: flex;
