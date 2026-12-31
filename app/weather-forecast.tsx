@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { SegmentedControl } from "@openameba/spindle-ui/SegmentedControl";
-import { formatValue } from "../lib/dashboard";
+import { type Dashboard, formatValue } from "../lib/dashboard";
+import { PlateExperiment } from "./plate-forecast";
 import { createDemoWeather } from "../lib/demo-weather";
 import {
   fetchWeather,
@@ -29,11 +30,13 @@ export function SnowOutlook({
   range,
   onRangeChange,
   sampleAt,
+  plateData,
 }: {
   range: OutlookRange;
   onRangeChange: (range: OutlookRange) => void;
   // Undefined means live weather; null means the sample is still loading.
   sampleAt?: string | null;
+  plateData?: Dashboard | null;
 }) {
   const demo = sampleAt !== undefined;
   const [liveForecast, setForecast] = useState<Forecast | null>(null);
@@ -53,7 +56,13 @@ export function SnowOutlook({
           setNow(Date.now());
           setForecast(result);
           setError(false);
-          if (result.status === "fresh") next = refreshMilliseconds;
+          if (result.status === "fresh") {
+            // The API's first hourly interval changes at the top of the hour.
+            next = Math.min(
+              refreshMilliseconds,
+              3_600_000 - (Date.now() % 3_600_000) + 1_000,
+            );
+          }
         }
       } catch {
         if (!controller.signal.aborted) {
@@ -81,52 +90,61 @@ export function SnowOutlook({
   const outlook = forecast ? snowOutlook(forecast, now, range) : null;
 
   return (
-    <section className="section" aria-labelledby="snow-outlook-heading">
-      <div className={`section-heading ${styles.heading}`}>
-        <div>
-          <h2 id="snow-outlook-heading">降雪・除雪の見通し</h2>
-          <p>
-            <span>{forecast?.location ?? "新潟県長岡市周辺"}</span>
-            {" · 気象予報をもとにした目安"}
+    <>
+      <section className="section" aria-labelledby="snow-outlook-heading">
+        <div className={`section-heading ${styles.heading}`}>
+          <div>
+            <h2 id="snow-outlook-heading">降雪・除雪の見通し</h2>
+            <p>
+              <span>{forecast?.location ?? "新潟県長岡市周辺"}</span>
+              {" · 気象予報をもとにした目安"}
+            </p>
+            {forecast?.status === "stale" && (
+              <span className="badge warning" role="status">
+                前回取得した予報
+              </span>
+            )}
+          </div>
+          <div
+            className={styles.rangeControl}
+            role="group"
+            aria-label="表示期間"
+          >
+            <SegmentedControl
+              selectedId={range}
+              options={rangeOptions}
+              onClick={(_, id) => {
+                if (id === "24h" || id === "7d") onRangeChange(id);
+              }}
+              size="medium"
+            />
+          </div>
+        </div>
+        {(!demo && error) || forecast?.status === "unavailable" ? (
+          <p className="empty" role="status">
+            降雪予測・除雪候補を取得できませんでした。自動で再試行します。
           </p>
-          {forecast?.status === "stale" && (
-            <span className="badge warning" role="status">
-              前回取得した予報
-            </span>
-          )}
-        </div>
-        <div className={styles.rangeControl} role="group" aria-label="表示期間">
-          <SegmentedControl
-            selectedId={range}
-            options={rangeOptions}
-            onClick={(_, id) => {
-              if (id === "24h" || id === "7d") onRangeChange(id);
-            }}
-            size="medium"
-          />
-        </div>
-      </div>
-      {(!demo && error) || forecast?.status === "unavailable" ? (
-        <p className="empty" role="status">
-          降雪予測・除雪候補を取得できませんでした。自動で再試行します。
-        </p>
-      ) : outlook && forecast ? (
-        <>
-          <OutlookSummary
-            outlook={outlook}
-            range={range}
-            stale={forecast.status === "stale"}
-          />
-          {range === "24h" ? (
-            <HourlyOutlook outlook={outlook} />
-          ) : (
-            <DailyOutlook outlook={outlook} />
-          )}
-        </>
-      ) : (
-        <OutlookSkeleton range={range} />
+        ) : outlook && forecast ? (
+          <>
+            <OutlookSummary
+              outlook={outlook}
+              range={range}
+              stale={forecast.status === "stale"}
+            />
+            {range === "24h" ? (
+              <HourlyOutlook outlook={outlook} />
+            ) : (
+              <DailyOutlook outlook={outlook} />
+            )}
+          </>
+        ) : (
+          <OutlookSkeleton range={range} />
+        )}
+      </section>
+      {!demo && plateData !== undefined && (
+        <PlateExperiment data={plateData} forecast={liveForecast} />
       )}
-    </section>
+    </>
   );
 }
 
