@@ -74,9 +74,16 @@ test("positions the tour above mobile navigation, supports navigation and replay
   await expect(settings).toBeFocused();
   await expect(tour).toBeVisible();
   await page.setViewportSize({ width: 1280, height: 720 });
+  // The highlighted link and the panel are both repositioned on resize.
   await expect
-    .poll(async () => (await tour.boundingBox())!.y)
-    .toBeGreaterThan((await settings.boundingBox())!.y);
+    .poll(async () => {
+      const [panel, link] = await Promise.all([
+        tour.boundingBox(),
+        settings.boundingBox(),
+      ]);
+      return panel!.y - (link!.y + link!.height);
+    })
+    .toBeCloseTo(12, 0);
   await tour.getByRole("button", { name: "スキップ" }).click();
   await expect(tour).toBeHidden();
   await page.reload();
