@@ -75,9 +75,15 @@ export function LegacyHistoryPage() {
 }
 
 function HistoryWarning({ visible }: { visible: boolean }) {
+  const message = "最新データの取得状況を確認してください。";
   return (
-    <p role="status" aria-atomic="true" className={styles.freshness}>
-      {visible && "最新データの取得状況を確認してください。"}
+    <p
+      role="status"
+      aria-atomic="true"
+      className={styles.freshness}
+      data-message={message}
+    >
+      {visible && message}
     </p>
   );
 }
