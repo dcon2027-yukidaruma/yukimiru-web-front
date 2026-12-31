@@ -33,11 +33,39 @@ test("settings has its own route and retains separate measured and demo values",
   expect(response?.status()).toBe(200);
   await expect(measured.getByLabel(distance)).toHaveValue("62");
   await expect(demo.getByLabel(distance)).toHaveValue("80");
-  await measured.getByRole("button", { name: "設定を削除" }).click();
+  const remove = measured.getByRole("button", { name: "設定を削除" });
+  await remove.click();
+  const dialog = page.getByRole("dialog", { name: /実測の積雪深/ });
+  await expect(dialog).toHaveAccessibleDescription(/62cm.*取り消せません/);
+  await expect(
+    dialog.getByRole("button", { name: "キャンセル" }),
+  ).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(remove).toBeFocused();
+  await expect(measured.getByLabel(distance)).toHaveValue("62");
+  await remove.click();
+  await dialog.getByRole("button", { name: "削除する" }).click();
+  await expect(measured.getByLabel(distance)).toBeFocused();
   await expect(measured.getByLabel(distance)).toBeEmpty();
   await expect(demo.getByLabel(distance)).toHaveValue("80");
   await page.getByRole("link", { name: "概要", exact: true }).click();
   await expect(page).toHaveURL(/\/$/);
+});
+
+test("tabbing through settings keeps focused controls above mobile navigation", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/settings/");
+  const navigation = page.getByRole("navigation", { name: "サイト内の移動" });
+  const demo = page.getByRole("region", { name: "デモ・再生", exact: true });
+  const save = demo.getByRole("button", { name: "保存する" });
+  await demo.getByRole("checkbox").press("Tab");
+  await expect(save).toBeFocused();
+  const bounds = (await save.boundingBox())!;
+  expect(bounds.y + bounds.height).toBeLessThanOrEqual(
+    (await navigation.boundingBox())!.y,
+  );
 });
 
 test("settings anchors and three mobile destinations work in dark mode", async ({

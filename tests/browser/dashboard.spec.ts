@@ -581,6 +581,7 @@ test("roof calibration persists across reloads, stays source-specific and can be
   )
     .getByRole("button", { name: "設定を削除" })
     .click();
+  await page.getByRole("button", { name: "削除する" }).click();
   await returnToDashboard(page);
   await expectUnavailableDepth(page, "未校正");
   await page.reload();

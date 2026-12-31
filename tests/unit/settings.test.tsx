@@ -76,6 +76,7 @@ test("saves separate source settings and deletes only the selected source", () =
   expect(settingsFor("デモ・再生").distance.value).toBe("75.5");
   const measuredAgain = settingsFor("実測").region;
   fireEvent.click(measuredAgain.getByRole("button", { name: "設定を削除" }));
+  fireEvent.click(screen.getByRole("button", { name: "削除する" }));
   expect(measuredAgain.getByRole("status").textContent).toBe(
     "設定を削除しました。",
   );
@@ -162,6 +163,7 @@ test("clears validation feedback when deleting a saved calibration during editin
   expect(editing.region.getAllByRole("alert")).toHaveLength(2);
   expect(editing.region.queryByText(/設定を保存しました/)).toBeNull();
   fireEvent.click(editing.region.getByRole("button", { name: "設定を削除" }));
+  fireEvent.click(screen.getByRole("button", { name: "削除する" }));
   expect(editing.region.queryByRole("alert")).toBeNull();
   expect(settingsFor("実測").distance.validity.customError).toBe(false);
 });
@@ -198,6 +200,7 @@ test("reports both missing fields and browser storage failures", () => {
       throw new Error("blocked");
     });
   fireEvent.click(measured.region.getByRole("button", { name: "設定を削除" }));
+  fireEvent.click(screen.getByRole("button", { name: "削除する" }));
   remove.mockRestore();
   expect(measured.region.getByRole("status").textContent).toBe(
     "このブラウザーの設定を削除できませんでした。",

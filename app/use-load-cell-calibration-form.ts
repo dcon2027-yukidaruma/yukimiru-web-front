@@ -8,6 +8,7 @@ import {
 import { calibrationTimestamp } from "../lib/freshness";
 import {
   currentLoadCellReading,
+  countsRange,
   isCalibrationCounts,
   parseLoadCellCalibration,
   type LoadCellCalibration,
@@ -27,6 +28,15 @@ function followsZeroCapture(observedAt: string, zeroCapturedAt: string | null) {
   );
 }
 
+function countsError(label: string, value: number) {
+  const range = `${countsRange.min + 1}以上${countsRange.max - 1}以下の整数（counts）`;
+  const help =
+    value <= countsRange.min || value >= countsRange.max
+      ? "計測値が上限または下限に達している場合は、再計測してください。"
+      : "";
+  return `${label}の値には${range}を入力してください。${help}`;
+}
+
 function calibrationValidationError(input: LoadCellCalibration): {
   field: Field;
   message: string;
@@ -34,7 +44,7 @@ function calibrationValidationError(input: LoadCellCalibration): {
   if (!isCalibrationCounts(input.zeroCounts)) {
     return {
       field: "zero",
-      message: "無荷重時の値に有効な整数（counts）を入力してください。",
+      message: countsError("無荷重時", input.zeroCounts),
     };
   }
   const capacity = loadCellCapacity[input.sensorId];
@@ -52,7 +62,7 @@ function calibrationValidationError(input: LoadCellCalibration): {
     field: "loaded",
     message: isCalibrationCounts(input.loadedCounts)
       ? "無荷重時と荷重時で異なる計測値を取得してください。"
-      : "荷重時の値に有効な整数（counts）を入力してください。",
+      : countsError("荷重時", input.loadedCounts),
   };
 }
 

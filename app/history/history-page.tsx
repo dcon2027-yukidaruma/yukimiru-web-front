@@ -310,14 +310,12 @@ function HistoryPanel({
   );
   const { metric: selected, start, end, state: filter } = selection;
   const recordsHeading = useRef<HTMLHeadingElement>(null);
-  const { resetPage: resetLegacyPage, getPage } = useHistoryPage();
-  const legacy = getPage(data?.history ?? []);
+  const legacy = useHistoryPage(data?.history, !!data?.history_pending);
   const { samples } = legacy;
   const page = remote?.data?.page ?? legacy.page;
-  const onPageChange = remote?.onPageChange ?? legacy.onPageChange;
-  const pending = remote?.pending ?? legacy.pending;
+  const { onPageChange, pending, autoApply, resetPage } = remote ?? legacy;
   function changeSelection(change: Partial<HistorySelection>) {
-    resetLegacyPage();
+    legacy.resetPage();
     onSelectionChange(change);
   }
   const item = metrics.find(({ id }) => id === selected)!;
@@ -532,36 +530,37 @@ function HistoryPanel({
               ))}
             </Table.Body>
           </Table.Frame>
-          {complete && visible.length === 0 && (
-            <p className="empty">該当する記録がありません。</p>
-          )}
         </div>
-        {complete && total > 0 && (
-          <HistoryPagination
-            page={currentPage}
-            pages={pages}
-            start={pageStart + 1}
-            end={pageStart + visible.length}
-            total={total}
-            onPageChange={onPageChange}
-          />
-        )}
+        <HistoryPagination
+          page={currentPage}
+          pages={pages}
+          start={pageStart + 1}
+          end={pageStart + visible.length}
+          total={complete ? total : null}
+          onPageChange={onPageChange}
+        />
         <div
           aria-live="polite"
           className={pending ? styles.pagination : undefined}
         >
           {pending && (
-            <Button
-              variant="outlined"
-              size="medium"
-              onClick={() => {
-                if (remote) remote.resetPage();
-                else resetLegacyPage();
-                recordsHeading.current?.focus();
-              }}
-            >
-              最新の記録を反映して先頭へ
-            </Button>
+            <>
+              {autoApply && (
+                <p>
+                  新しい記録があります。ページの先頭に戻ると自動で反映します。
+                </p>
+              )}
+              <Button
+                variant="outlined"
+                size="medium"
+                onClick={() => {
+                  resetPage();
+                  recordsHeading.current?.focus();
+                }}
+              >
+                最新の記録を反映して先頭へ
+              </Button>
+            </>
           )}
         </div>
       </section>

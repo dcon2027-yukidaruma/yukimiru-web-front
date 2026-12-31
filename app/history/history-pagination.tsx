@@ -50,7 +50,7 @@ export function HistoryPagination({
   pages: number;
   start: number;
   end: number;
-  total: number;
+  total: number | null;
   onPageChange: (page: number) => void;
 }) {
   const compact = useSyncExternalStore(
@@ -62,8 +62,8 @@ export function HistoryPagination({
   const numbers = pageNumbers(current, pages, compact ? 3 : 7);
 
   return (
-    <div className={styles.pagination}>
-      {pages > 1 && (
+    <div className={total ? styles.pagination : undefined}>
+      {total !== null && pages > 1 && (
         <nav
           className={styles.paginationControls}
           aria-label="記録のページネーション"
@@ -103,8 +103,16 @@ export function HistoryPagination({
           </button>
         </nav>
       )}
-      <p aria-live="polite">
-        {start}–{end} / {total}件
+      <p
+        aria-live="polite"
+        aria-atomic="true"
+        className={total === 0 ? "empty" : undefined}
+      >
+        {total === null
+          ? null
+          : total === 0
+            ? "該当する記録がありません。"
+            : `${start}–${end} / ${total}件`}
       </p>
     </div>
   );

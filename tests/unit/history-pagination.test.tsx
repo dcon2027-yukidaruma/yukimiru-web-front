@@ -14,6 +14,20 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+test("empty and nonempty results update the same live region across loading", () => {
+  const props = { page: 0, pages: 1, start: 1, end: 10, onPageChange: vi.fn() };
+  const { rerender } = render(<HistoryPagination {...props} total={10} />);
+  const status = screen.getByText("1–10 / 10件");
+  expect(status.getAttribute("aria-live")).toBe("polite");
+  expect(status.getAttribute("aria-atomic")).toBe("true");
+  rerender(<HistoryPagination {...props} total={null} />);
+  expect(status.textContent).toBe("");
+  rerender(<HistoryPagination {...props} total={0} />);
+  expect(screen.getByText("該当する記録がありません。")).toBe(status);
+  rerender(<HistoryPagination {...props} total={10} />);
+  expect(screen.getByText("1–10 / 10件")).toBe(status);
+});
+
 test("numbered pagination retains first, last and current page and emits page changes", () => {
   const onPageChange = vi.fn();
   const props = { pages: 12, start: 126, end: 150, total: 300, onPageChange };

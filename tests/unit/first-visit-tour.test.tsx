@@ -12,7 +12,7 @@ import { SiteHeader } from "../../app/site-header";
 const key = "yukimiru-first-visit-tour-v1";
 const tour = () => within(screen.getByRole("region", { name: "ガイドツアー" }));
 const target = (name: string) =>
-  within(screen.getByRole("navigation")).getByRole("link", { name });
+  within(screen.getByRole("dialog")).getByRole("link", { name });
 
 beforeEach(() => {
   localStorage.clear();
@@ -51,15 +51,17 @@ test("guides the user through the navigation and restores focus after completion
     "disabled",
     true,
   );
-  fireEvent.keyDown(document, { key: "Tab", shiftKey: true });
+  fireEvent.keyDown(document.activeElement!, { key: "Tab", shiftKey: true });
   expect(document.activeElement).toBe(
     tour().getByRole("button", { name: "次へ" }),
   );
-  fireEvent.keyDown(document, { key: "Tab" });
+  fireEvent.keyDown(document.activeElement!, { key: "Tab" });
   expect(document.activeElement).toBe(target("概要"));
   fireEvent.click(tour().getByRole("button", { name: "次へ" }));
   expect(document.activeElement).toBe(target("履歴"));
-  expect(target("概要").getAttribute("aria-describedby")).toBeNull();
+  expect(
+    within(screen.getByRole("dialog")).queryByRole("link", { name: "概要" }),
+  ).toBeNull();
   fireEvent.click(tour().getByRole("button", { name: "戻る" }));
   fireEvent.click(tour().getByRole("button", { name: "次へ" }));
   fireEvent.click(tour().getByRole("button", { name: "次へ" }));
@@ -74,9 +76,9 @@ test("guides the user through the navigation and restores focus after completion
   expect(screen.queryByRole("region", { name: "ガイドツアー" })).toBeNull();
   fireEvent.click(replay);
   expect(tour().getByText("1 / 3")).toBeTruthy();
-  fireEvent.keyDown(document, { key: "Escape", ctrlKey: true });
+  fireEvent.keyDown(document.activeElement!, { key: "Escape", ctrlKey: true });
   expect(tour().getByText("1 / 3")).toBeTruthy();
-  fireEvent.keyDown(document, { key: "Escape" });
+  fireEvent.keyDown(document.activeElement!, { key: "Escape" });
   expect(document.activeElement).toBe(replay);
 });
 
