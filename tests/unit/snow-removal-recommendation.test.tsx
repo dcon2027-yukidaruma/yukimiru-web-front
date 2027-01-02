@@ -208,3 +208,97 @@ test("rejects a synthetic candidate delivered to measured mode", async () => {
   expect(await screen.findByText(queryError)).toBeTruthy();
   expect(screen.queryByText("除雪の候補日時")).toBeNull();
 });
+
+const initialTime = "2026-12-30T01:00:00.000001Z";
+const nextTime = "2026-12-30T01:00:00.000002Z";
+function measuredPanel(observedAt?: string) {
+  return (
+    <SnowRemovalRecommendation
+      source="measured"
+      demo={false}
+      observedAt={observedAt}
+    />
+  );
+}
+
+function measuredResponse(observed_at: string, humidity_percent: number) {
+  return Response.json({
+    ...measuredUnavailableRecommendation,
+    latest: {
+      ...measuredUnavailableRecommendation.latest,
+      observed_at,
+      humidity_percent,
+    },
+  });
+}
+
+test("loads the first measurement after an empty result and ignores duplicate observations", async () => {
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(
+      Response.json({ ...measuredUnavailableRecommendation, latest: null }),
+    )
+    .mockResolvedValueOnce(measuredResponse(initialTime, 70.1))
+    .mockResolvedValueOnce(measuredResponse(nextTime, 72.3));
+  vi.stubGlobal("fetch", fetch);
+  const { rerender } = render(measuredPanel());
+  await screen.findByText(/ロードセルが未校正/);
+  expect(screen.queryByText("最新の入力値")).toBeNull();
+  rerender(measuredPanel(initialTime));
+  await screen.findByText("70.1 %RH");
+  rerender(measuredPanel(initialTime));
+  expect(fetch).toHaveBeenCalledTimes(2);
+  rerender(measuredPanel(nextTime));
+  expect(screen.queryByText("70.1 %RH")).toBeNull();
+  await screen.findByText("72.3 %RH");
+  expect(
+    screen
+      .getByText("最新の入力値")
+      .nextElementSibling?.getAttribute("datetime"),
+  ).toBe(nextTime);
+  expect(fetch).toHaveBeenCalledTimes(3);
+});
+
+test("discards delayed measured responses after a newer observation and a tab switch", async () => {
+  const first = Promise.withResolvers<Response>();
+  const third = Promise.withResolvers<Response>();
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockReturnValueOnce(first.promise)
+    .mockResolvedValueOnce(measuredResponse(nextTime, 72.3))
+    .mockReturnValueOnce(third.promise)
+    .mockResolvedValueOnce(Response.json(candidateRecommendation));
+  vi.stubGlobal("fetch", fetch);
+  const { rerender } = render(measuredPanel(initialTime));
+  rerender(measuredPanel(nextTime));
+  await screen.findByText("72.3 %RH");
+  expect(fetch.mock.calls[0][1]?.signal?.aborted).toBe(true);
+  await act(async () => first.resolve(measuredResponse(initialTime, 70.1)));
+  expect(screen.getByText("72.3 %RH")).toBeTruthy();
+  rerender(measuredPanel("2026-12-30T01:01:00Z"));
+  rerender(<SnowRemovalRecommendation source="simulation" demo />);
+  await screen.findByText("除雪の候補日時");
+  expect(fetch.mock.calls[2][1]?.signal?.aborted).toBe(true);
+  await act(async () =>
+    third.resolve(measuredResponse("2026-12-30T01:01:00Z", 71.6)),
+  );
+  expect(screen.queryByText("71.6 %RH")).toBeNull();
+  expect(screen.getByText("除雪の候補日時")).toBeTruthy();
+});
+
+test("never presents a lagging stored sample as current and permits a manual retry after HTTP failure", async () => {
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(measuredResponse(initialTime, 70.1))
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockResolvedValueOnce(measuredResponse(nextTime, 72.3));
+  vi.stubGlobal("fetch", fetch);
+  render(measuredPanel(nextTime));
+  await screen.findByText(/最新の計測が提案に反映されていません/);
+  expect(screen.queryByText("70.1 %RH")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "再試行" }));
+  await screen.findByText(queryError);
+  fireEvent.click(screen.getByRole("button", { name: "再試行" }));
+  await screen.findByText("72.3 %RH");
+  expect(fetch).toHaveBeenCalledTimes(3);
+});

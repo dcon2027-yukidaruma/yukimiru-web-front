@@ -103,8 +103,12 @@ function DashboardContent({
         onRangeChange={onRangeChange}
         sampleAt={demo ? (demo.data?.server_time ?? null) : undefined}
       />
-      {(!demo || demo.data) && (
-        <SnowRemovalRecommendation source={source} demo={!!demo} />
+      {(source === "measured" ? !loading : !demo || demo.data) && (
+        <SnowRemovalRecommendation
+          source={source}
+          demo={!!demo}
+          observedAt={data?.latest?.observed_at}
+        />
       )}
       {showReadings && (
         <SensorReadings
