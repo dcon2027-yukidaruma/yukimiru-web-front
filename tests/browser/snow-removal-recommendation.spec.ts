@@ -110,7 +110,10 @@ test("presents the DL candidate, recalculates for a new threshold and withholds 
   await expect(result.getByText("除雪の候補日時")).toHaveCount(0);
   if (mocked) {
     await expect(panel.getByText("未取得")).toBeVisible();
-    await expect(panel.getByText("69.8 %RH")).toBeVisible();
+    await expect(panel.getByText("屋外用プローブ温度")).toBeVisible();
+    await expect(panel.getByText("-3.2 ℃")).toBeVisible();
+    await expect(panel.getByText("-4.5 ℃")).toHaveCount(0);
+    await expect(panel.getByText("69.8 %RH")).toHaveCount(0);
     await panel.evaluate((element) =>
       element.scrollIntoView({ block: "start" }),
     );

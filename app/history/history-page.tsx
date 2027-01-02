@@ -11,6 +11,8 @@ import {
   formatSensorError,
   formatValue,
   series,
+  roofSeries,
+  usesRoofProbe,
   stateLabels,
   type Dashboard,
   type Source,
@@ -75,7 +77,11 @@ export function LegacyHistoryPage() {
 }
 
 function BoundedHistoryContent({ source }: { source: Source }) {
-  const [selection, setSelection] = useState(initialSelection);
+  const metrics = usesRoofProbe(source) ? roofSeries : series;
+  const [selection, setSelection] = useState(() => ({
+    ...initialSelection,
+    metric: metrics[0].id,
+  }));
   const loadCalibrations = useMeasuredLoadCalibrations(source);
   const calibration = calibrationForMetric(loadCalibrations, selection.metric);
   const view = useHistoryView(source, {
@@ -105,6 +111,7 @@ function BoundedHistoryContent({ source }: { source: Source }) {
           data={null}
           error={view.error}
           remote={view}
+          baseSeries={metrics}
           loadCalibrations={loadCalibrations}
           selection={selection}
           onSelectionChange={(change) =>
@@ -252,14 +259,20 @@ export function History({
   onPeriodChange,
   ...props
 }: HistoryProps & { onPeriodChange?: (period: Period) => void }) {
+  const metrics = props.demo
+    ? demoSeries
+    : usesRoofProbe(props.data?.source, props.data?.device_id)
+      ? roofSeries
+      : series;
   const [selection, setSelection] = useState(() => ({
     ...initialSelection,
-    metric: (props.demo ? demoSeries : series)[0].id,
+    metric: metrics[0].id,
   }));
 
   return (
     <HistoryPanel
       {...props}
+      baseSeries={metrics}
       selection={selection}
       onSelectionChange={(change) => {
         const next = { ...selection, ...change };
@@ -278,10 +291,12 @@ function HistoryPanel({
   demo = false,
   loadCalibrations = emptyLoadCellCalibrations,
   selection,
+  baseSeries,
   onSelectionChange,
   remote,
 }: HistoryProps & {
   selection: HistorySelection;
+  baseSeries: typeof series;
   onSelectionChange: (change: Partial<HistorySelection>) => void;
   remote?: ReturnType<typeof useHistoryView>;
 }) {
@@ -289,7 +304,7 @@ function HistoryPanel({
     () =>
       demo
         ? demoSeries
-        : series.map((metric) => {
+        : baseSeries.map((metric) => {
             if (!calibrationForMetric(loadCalibrations, metric.id))
               return metric;
             // Preserve the raw metric ID and key for API queries while using the same
@@ -306,7 +321,7 @@ function HistoryPanel({
               digits: loadMetric.digits,
             };
           }),
-    [demo, loadCalibrations],
+    [demo, baseSeries, loadCalibrations],
   );
   const { metric: selected, start, end, state: filter } = selection;
   const recordsHeading = useRef<HTMLHeadingElement>(null);

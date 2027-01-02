@@ -206,6 +206,36 @@ function sensorSeries(items: Sensor[]) {
 export const series = sensorSeries(sensors);
 export const demoSeries = sensorSeries(demoSensors);
 
+// Wiring is specific to measured roof-01. Keep the raw sensor IDs and ranges
+// for parsing and history queries, including on the legacy history route.
+export function usesRoofProbe(source?: Source, device = deviceId) {
+  return source === "measured" && device === "roof-01";
+}
+
+const probe = sensors.find(({ id }) => id === "ds18b20");
+const enclosure = sensors.find(({ id }) => id === "am2302");
+if (!probe || !enclosure) {
+  throw new Error("roof-01の温度センサー定義がありません。");
+}
+export const roofSensors: Sensor[] = [
+  {
+    ...probe,
+    name: "防水温度（屋外用）",
+    note: "DS18B20の設置場所の温度です。欠測時にはほかの温度で補いません。",
+  },
+  {
+    ...enclosure,
+    name: "Pi筐体内の温湿度",
+    note: "AM2302で筐体内の発熱と湿度を確認します。CPU温度は測定していません。",
+    metrics: enclosure.metrics.map((metric) => ({
+      ...metric,
+      label: metric.key === "temperature_c" ? "温度" : "湿度",
+    })),
+  },
+  ...sensors.filter((sensor) => sensor !== probe && sensor !== enclosure),
+];
+export const roofSeries = sensorSeries(roofSensors);
+
 export const sourceLabels: Record<string, string> = {
   measured: "実測",
   simulation: "シミュレーション（デモ）",
@@ -387,7 +417,7 @@ export function parseDashboard(
   return stale === data.stale ? data : { ...data, stale };
 }
 
-function compareObservationTimes(left: string, right: string) {
+export function compareObservationTimes(left: string, right: string) {
   // Date.parse only retains milliseconds; the API preserves microseconds.
   const fraction = (value: string) =>
     Number((value.match(/\.(\d+)/)?.[1] ?? "").padEnd(9, "0").slice(3, 9));
