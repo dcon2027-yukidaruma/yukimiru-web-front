@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { RoofVisual } from "./roof-visual";
 import { CameraPreview } from "./camera-preview";
+import { CameraSnowEstimate, cameraSnowDevice } from "./camera-snow-estimate";
 import { localCameraOrigin } from "../lib/camera-preview";
 import { SnowOutlook } from "./weather-forecast";
 import { SnowRemovalRecommendation } from "./snow-removal-recommendation";
@@ -12,7 +13,12 @@ import { useDashboard } from "../lib/use-dashboard";
 import { useMeasuredLoadCalibrations } from "../lib/load-cell-calibration-storage";
 import { ReadingHighlights, SensorReadings } from "./dashboard-readings";
 import type { OutlookRange } from "../lib/weather";
-import { type Dashboard, type Source, formatTime } from "../lib/dashboard";
+import {
+  type Dashboard,
+  type Source,
+  deviceId,
+  formatTime,
+} from "../lib/dashboard";
 
 export function DashboardPage() {
   const [range, setRange] = useState<OutlookRange>("24h");
@@ -97,6 +103,9 @@ function DashboardContent({
           data={data}
           showingPreviousReading={showingPreviousReading}
         />
+      )}
+      {source === "measured" && deviceId === cameraSnowDevice && (
+        <CameraSnowEstimate />
       )}
       <SnowOutlook
         range={range}

@@ -1,0 +1,14 @@
+.reading {
+  display: grid;
+  gap: 6px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--color-surface-secondary);
+}
+
+.value {
+  color: var(--accent-ink);
+  font-size: clamp(20px, 3vw, 26px);
+  font-variant-numeric: tabular-nums;
+}
